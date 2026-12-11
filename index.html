@@ -46,235 +46,178 @@
     </div>
   </div>
 
-  <!-- ==================== 1. MÀN HÌNH ĐĂNG NHẬP HIỆN ĐẠI (OTP MAIL SINH VIÊN + NỘI BỘ) ==================== -->
-  <div id="loginView" class="min-h-screen login-hero-bg flex items-center justify-center p-4 sm:p-6">
-    <div class="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 bg-white/95 rounded-3xl shadow-2xl overflow-hidden border border-white/20">
+  <!-- ==================== 1. MÀN HÌNH ĐĂNG NHẬP CĂN GIỮA TUYỆT ĐỐI (OTP MAIL SINH VIÊN + NỘI BỘ) ==================== -->
+  <div id="loginView" class="min-h-screen w-full login-hero-bg flex flex-col items-center justify-center p-4 sm:p-6">
+    <div class="w-full max-w-[500px] mx-auto bg-white rounded-3xl shadow-2xl border border-white/25 p-6 sm:p-9">
+      <!-- Header căn giữa hoàn toàn -->
+      <div class="text-center mb-6">
+        <div class="w-14 h-14 mx-auto mb-3.5 rounded-2xl bg-gradient-to-br from-blue-950 via-blue-800 to-blue-600 text-white flex items-center justify-center font-extrabold text-lg tracking-tight shadow-lg shadow-blue-900/25">
+          CT01
+        </div>
+        <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200/80 text-emerald-800 text-[11px] font-bold mb-2.5">
+          <i data-lucide="shield-check" class="w-3.5 h-3.5 text-emerald-600"></i>
+          <span>Bảo mật Trang tính 100% • Xác thực OTP Email</span>
+        </div>
+        <h1 id="loginTitleText" class="text-xl sm:text-[22px] font-extrabold text-slate-900 tracking-tight leading-snug">QUẢN LÝ HỒ SƠ ĐĂNG KÝ TẠM TRÚ</h1>
+        <p id="loginUnitText" class="text-xs sm:text-sm text-slate-500 mt-1 font-medium">Ký túc xá Trường Đại học Sư phạm Thành phố Hồ Chí Minh</p>
+        <p id="loginSubtitleText" class="text-xs text-blue-700 font-semibold mt-1">Mẫu CT01 mới (Thông tư 116/2026/TT-BCA)</p>
+      </div>
 
-      <!-- Cột trái: Thương hiệu & Cam kết bảo mật 100% -->
-      <div class="hidden lg:flex lg:col-span-5 login-hero-bg text-white p-9 flex-col justify-between relative overflow-hidden">
-        <div class="space-y-6 relative z-10">
-          <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full glass-badge text-xs font-semibold text-emerald-300">
-            <i data-lucide="shield-check" class="w-4 h-4"></i>
-            <span>Bảo mật dữ liệu Trang tính 100%</span>
+      <!-- Bộ chuyển đổi chế độ đăng nhập -->
+      <div class="grid grid-cols-2 gap-1.5 p-1.5 bg-slate-100 rounded-2xl mb-6 border border-slate-200/70">
+        <button type="button" id="authModeStudentBtn" onclick="switchLoginAuthMode('STUDENT_OTP')"
+          class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition bg-white text-blue-900 shadow-sm">
+          <i data-lucide="mail-check" class="w-4 h-4 text-blue-600"></i>
+          <span class="whitespace-nowrap">Sinh viên (OTP Mail)</span>
+        </button>
+        <button type="button" id="authModeStaffBtn" onclick="switchLoginAuthMode('STAFF_PWD')"
+          class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold transition text-slate-600 hover:text-slate-900">
+          <i data-lucide="shield" class="w-4 h-4"></i>
+          <span class="whitespace-nowrap">Quản trị / Chuyên viên</span>
+        </button>
+      </div>
+
+      <!-- LUỒNG 1: SINH VIÊN ĐĂNG NHẬP BẰNG OTP EMAIL -->
+      <div id="studentOtpAuthPanel" class="space-y-4">
+        <!-- Bước 1: Nhập Email hoặc MSSV -->
+        <form id="otpRequestForm" class="space-y-4">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+              Email sinh viên (hoặc MSSV đã đăng ký)
+            </label>
+            <div class="relative">
+              <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400 pointer-events-none">
+                <i data-lucide="at-sign" class="w-4 h-4"></i>
+              </span>
+              <input id="otpIdentifierInput" type="text" required autocomplete="email"
+                placeholder="Nhập Email hoặc MSSV đã đăng ký"
+                class="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-600 focus:border-blue-600 outline-none text-sm font-medium transition" />
+            </div>
+            <p class="text-[11.5px] text-slate-500 mt-1.5 leading-relaxed">
+              Hệ thống sẽ gửi mã OTP gồm 6 chữ số (hiệu lực 5 phút) tới địa chỉ Email trong hồ sơ Ký túc xá của bạn.
+            </p>
+          </div>
+
+          <div id="otpRequestError" class="hidden text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl p-3 font-medium"></div>
+
+          <button type="submit" id="btnSendOtp"
+            class="w-full py-3 bg-gradient-to-r from-blue-700 to-indigo-700 hover:from-blue-800 hover:to-indigo-800 text-white font-bold rounded-xl transition shadow-md shadow-blue-600/20 flex items-center justify-center gap-2 text-sm">
+            <i data-lucide="send" class="w-4 h-4"></i>
+            <span>Nhận mã xác thực OTP qua Email</span>
+          </button>
+        </form>
+
+        <!-- Bước 2: Nhập 6 số OTP -->
+        <form id="otpVerifyForm" class="hidden space-y-4">
+          <div class="bg-blue-50/90 border border-blue-200 rounded-2xl p-3.5 flex items-start gap-3">
+            <div class="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 mt-0.5">
+              <i data-lucide="mail-open" class="w-4 h-4"></i>
+            </div>
+            <div class="min-w-0 flex-1">
+              <div class="text-xs font-bold text-blue-950" id="otpSentStudentHint">Đã gửi mã xác thực OTP</div>
+              <div class="text-xs text-slate-600 mt-0.5">Hộp thư nhận: <b id="otpSentMaskedEmail" class="text-blue-800 font-mono"></b></div>
+              <div class="text-[11px] text-slate-500 mt-0.5">Hiệu lực còn lại: <b id="otpCountdownText" class="text-amber-700 font-mono">05:00</b></div>
+            </div>
           </div>
 
           <div>
-            <div class="flex items-center gap-3 mb-3">
-              <div class="w-12 h-12 rounded-2xl bg-white/15 border border-white/25 flex items-center justify-center font-extrabold text-lg tracking-tight shadow-lg">
-                CT01
-              </div>
-              <div>
-                <div class="text-xs uppercase tracking-wider text-blue-200 font-semibold">Cổng dịch vụ cư trú số</div>
-                <div class="text-sm font-bold text-white">KTX ĐH Sư phạm TP.HCM</div>
-              </div>
-            </div>
-            <h2 class="text-2xl font-extrabold leading-snug tracking-tight mt-4">
-              Quản lý Hồ sơ Đăng ký Tạm trú (Mẫu CT01 - 2026)
-            </h2>
-            <p class="text-xs text-blue-100/85 mt-2 leading-relaxed">
-              Áp dụng theo Thông tư số 116/2026/TT-BCA. Toàn bộ dữ liệu sinh viên được mã hóa phiên HMAC-SHA256 và cô lập truy cập tuyệt đối.
-            </p>
-          </div>
-
-          <div class="space-y-3.5 pt-2">
-            <div class="flex items-start gap-3 p-3 rounded-2xl bg-white/5 border border-white/10">
-              <div class="w-8 h-8 rounded-xl bg-blue-500/25 text-blue-200 flex items-center justify-center font-bold text-xs shrink-0">01</div>
-              <div>
-                <div class="text-xs font-bold text-white">Xác thực Sinh viên bằng OTP Email</div>
-                <div class="text-[11px] text-blue-200/80 mt-0.5">Loại bỏ mật khẩu mặc định CCCD, nhận mã 6 số dùng 1 lần trực tiếp qua hộp thư sinh viên.</div>
-              </div>
-            </div>
-            <div class="flex items-start gap-3 p-3 rounded-2xl bg-white/5 border border-white/10">
-              <div class="w-8 h-8 rounded-xl bg-emerald-500/25 text-emerald-200 flex items-center justify-center font-bold text-xs shrink-0">02</div>
-              <div>
-                <div class="text-xs font-bold text-white">Ký trực tiếp & Tách nền tự động</div>
-                <div class="text-[11px] text-blue-200/80 mt-0.5">Hỗ trợ ký cảm ứng hoặc tải ảnh chữ ký giấy, tự động khử nền trắng chuẩn biểu mẫu in A4.</div>
-              </div>
-            </div>
-            <div class="flex items-start gap-3 p-3 rounded-2xl bg-white/5 border border-white/10">
-              <div class="w-8 h-8 rounded-xl bg-amber-500/25 text-amber-200 flex items-center justify-center font-bold text-xs shrink-0">03</div>
-              <div>
-                <div class="text-xs font-bold text-white">Khóa bảo vệ Google Sheets 100%</div>
-                <div class="text-[11px] text-blue-200/80 mt-0.5">Không lộ ID trang tính, tự động khóa vùng dữ liệu, ẩn bảng hệ thống và chống chèn công thức độc hại.</div>
-              </div>
+            <label class="block text-xs font-bold text-slate-700 text-center uppercase tracking-wider mb-2.5">
+              Nhập mã OTP 6 chữ số từ Email
+            </label>
+            <div class="flex items-center justify-center gap-2 sm:gap-2.5" id="otpInputsRow">
+              <input type="text" inputmode="numeric" maxlength="1" id="otpDigit0" data-otp-idx="0" class="otp-box" aria-label="Số OTP 1" />
+              <input type="text" inputmode="numeric" maxlength="1" id="otpDigit1" data-otp-idx="1" class="otp-box" aria-label="Số OTP 2" />
+              <input type="text" inputmode="numeric" maxlength="1" id="otpDigit2" data-otp-idx="2" class="otp-box" aria-label="Số OTP 3" />
+              <input type="text" inputmode="numeric" maxlength="1" id="otpDigit3" data-otp-idx="3" class="otp-box" aria-label="Số OTP 4" />
+              <input type="text" inputmode="numeric" maxlength="1" id="otpDigit4" data-otp-idx="4" class="otp-box" aria-label="Số OTP 5" />
+              <input type="text" inputmode="numeric" maxlength="1" id="otpDigit5" data-otp-idx="5" class="otp-box" aria-label="Số OTP 6" />
             </div>
           </div>
-        </div>
 
-        <div class="pt-6 border-t border-white/10 text-[11px] text-blue-200/75 flex items-center justify-between relative z-10">
-          <span>351A Lạc Long Quân, P. Hòa Bình, TP.HCM</span>
-          <span class="font-semibold text-white">v2026.5 Secure</span>
-        </div>
+          <div id="otpVerifyError" class="hidden text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl p-3 font-medium text-center"></div>
+
+          <button type="submit"
+            class="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl transition shadow-md shadow-emerald-600/20 flex items-center justify-center gap-2 text-sm">
+            <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+            <span>Xác thực OTP &amp; Vào Cổng Sinh viên</span>
+          </button>
+
+          <div class="flex items-center justify-between text-xs pt-1">
+            <button type="button" onclick="backToOtpStep1()" class="text-slate-500 hover:text-slate-800 font-semibold flex items-center gap-1">
+              <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
+              <span>Đổi Email / MSSV khác</span>
+            </button>
+            <button type="button" id="btnResendOtp" onclick="resendStudentOtp()" disabled
+              class="text-blue-700 disabled:text-slate-400 font-bold hover:underline">
+              Gửi lại mã (60s)
+            </button>
+          </div>
+        </form>
+
+        <p id="loginHintText" class="text-[11.5px] text-slate-400 text-center pt-2">
+          Sinh viên đăng nhập bảo mật bằng Mã xác thực OTP gửi qua Email sinh viên đã đăng ký.
+        </p>
       </div>
 
-      <!-- Cột phải: Khung xác thực chuyển đổi Sinh viên (OTP Mail) / Quản trị -->
-      <div class="lg:col-span-7 p-6 sm:p-10 flex flex-col justify-center bg-white">
-        <div class="max-w-md mx-auto w-full">
-          <!-- Header hiển thị tốt cả trên Mobile -->
-          <div class="text-center lg:text-left mb-6">
-            <div class="inline-flex lg:hidden items-center gap-2 px-3 py-1 rounded-full bg-blue-50 text-blue-800 text-[11px] font-bold mb-3">
-              <i data-lucide="shield-check" class="w-3.5 h-3.5 text-emerald-600"></i>
-              <span>Bảo mật Trang tính 100% • OTP Email</span>
-            </div>
-            <h1 id="loginTitleText" class="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">QUẢN LÝ HỒ SƠ ĐĂNG KÝ TẠM TRÚ</h1>
-            <p id="loginUnitText" class="text-xs sm:text-sm text-slate-500 mt-1 font-medium">Ký túc xá Trường Đại học Sư phạm Thành phố Hồ Chí Minh</p>
-            <p id="loginSubtitleText" class="text-xs text-blue-700 font-semibold mt-1">Mẫu CT01 mới (Thông tư 116/2026/TT-BCA)</p>
+      <!-- LUỒNG 2: QUẢN TRỊ VIÊN & CHUYÊN VIÊN -->
+      <form id="loginForm" class="hidden space-y-4">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Tài khoản nội bộ (Admin / Chuyên viên)</label>
+          <div class="relative">
+            <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400 pointer-events-none">
+              <i data-lucide="user-check" class="w-4 h-4"></i>
+            </span>
+            <input id="loginUsername" type="text" required autocomplete="username"
+              placeholder="Nhập tài khoản quản trị hoặc chuyên viên"
+              class="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-600 focus:border-blue-600 outline-none text-sm font-medium transition" />
           </div>
-
-          <!-- Bộ chuyển đổi chế độ đăng nhập -->
-          <div class="grid grid-cols-2 gap-1.5 p-1.5 bg-slate-100 rounded-2xl mb-6 border border-slate-200/70">
-            <button type="button" id="authModeStudentBtn" onclick="switchLoginAuthMode('STUDENT_OTP')"
-              class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition bg-white text-blue-900 shadow-sm">
-              <i data-lucide="mail-check" class="w-4 h-4 text-blue-600"></i>
-              <span>Sinh viên (OTP Mail)</span>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Mật khẩu bảo mật</label>
+          <div class="relative">
+            <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400 pointer-events-none">
+              <i data-lucide="lock" class="w-4 h-4"></i>
+            </span>
+            <input id="loginPassword" type="password" required autocomplete="current-password"
+              placeholder="Nhập mật khẩu"
+              class="w-full pl-10 pr-11 py-3 bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-600 focus:border-blue-600 outline-none text-sm font-medium transition" />
+            <button type="button" onclick="toggleLoginPwdVisibility()" class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-700" title="Ẩn/Hiện mật khẩu">
+              <i data-lucide="eye" class="w-4 h-4"></i>
             </button>
-            <button type="button" id="authModeStaffBtn" onclick="switchLoginAuthMode('STAFF_PWD')"
-              class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold transition text-slate-600 hover:text-slate-900">
-              <i data-lucide="shield" class="w-4 h-4"></i>
-              <span>Quản trị / Chuyên viên</span>
+          </div>
+        </div>
+        <div id="loginError" class="hidden text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl p-3 font-medium"></div>
+        <button type="submit"
+          class="w-full py-3 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl transition shadow-md flex items-center justify-center gap-2 text-sm">
+          <i data-lucide="log-in" class="w-4 h-4"></i>
+          <span>Đăng nhập Quản trị Hệ thống</span>
+        </button>
+        <p class="text-[11.5px] text-slate-400 text-center pt-1">
+          Phiên quản trị được ký số HMAC-SHA256 và tự động khóa tạm thời nếu nhập sai quá 5 lần.
+        </p>
+      </form>
+
+      <!-- Thanh công cụ Trải nghiệm nhanh trong chế độ Xem trước (tự động ẩn hoàn toàn trên Cloudflare / Apps Script) -->
+      <div id="previewQuickBar" class="hidden mt-5 pt-4 border-t border-dashed border-slate-200">
+        <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-200/80 rounded-2xl p-3">
+          <div class="text-[11px] text-slate-600">
+            <span class="font-bold text-blue-800">Xem trước:</span>
+            Trải nghiệm nhanh OTP hoặc Quản trị
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button type="button" onclick="quickDemoFillStudent()" class="px-2.5 py-1.5 bg-blue-100 hover:bg-blue-200 text-blue-900 rounded-lg text-[11px] font-bold transition">
+              Thử OTP Sinh viên
+            </button>
+            <button type="button" onclick="quickDemoLoginAdmin()" class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-[11px] font-bold transition">
+              Vào nhanh Admin
             </button>
           </div>
-
-          <!-- LUỒNG 1: SINH VIÊN ĐĂNG NHẬP BẰNG OTP EMAIL -->
-          <div id="studentOtpAuthPanel" class="space-y-4">
-            <!-- Bước 1: Nhập Email hoặc MSSV -->
-            <form id="otpRequestForm" class="space-y-4">
-              <div>
-                <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                  Email sinh viên (hoặc MSSV đã đăng ký)
-                </label>
-                <div class="relative">
-                  <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400 pointer-events-none">
-                    <i data-lucide="at-sign" class="w-4 h-4"></i>
-                  </span>
-                  <input id="otpIdentifierInput" type="text" required autocomplete="email"
-                    placeholder="Nhập Email hoặc MSSV đã đăng ký"
-                    class="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-600 focus:border-blue-600 outline-none text-sm font-medium transition" />
-                </div>
-                <p class="text-[11px] text-slate-500 mt-1.5">
-                  Hệ thống sẽ gửi mã OTP gồm 6 chữ số (hiệu lực 5 phút) tới địa chỉ Email trong hồ sơ Ký túc xá của bạn.
-                </p>
-              </div>
-
-              <div id="otpRequestError" class="hidden text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl p-3 font-medium"></div>
-
-              <button type="submit" id="btnSendOtp"
-                class="w-full py-3 bg-gradient-to-r from-blue-700 to-indigo-700 hover:from-blue-800 hover:to-indigo-800 text-white font-bold rounded-xl transition shadow-md shadow-blue-600/20 flex items-center justify-center gap-2 text-sm">
-                <i data-lucide="send" class="w-4 h-4"></i>
-                <span>Nhận mã xác thực OTP qua Email</span>
-              </button>
-            </form>
-
-            <!-- Bước 2: Nhập 6 số OTP -->
-            <form id="otpVerifyForm" class="hidden space-y-4">
-              <div class="bg-blue-50/90 border border-blue-200 rounded-2xl p-3.5 flex items-start gap-3">
-                <div class="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 mt-0.5">
-                  <i data-lucide="mail-open" class="w-4 h-4"></i>
-                </div>
-                <div class="min-w-0 flex-1">
-                  <div class="text-xs font-bold text-blue-950" id="otpSentStudentHint">Đã gửi mã xác thực OTP</div>
-                  <div class="text-xs text-slate-600 mt-0.5">Hộp thư nhận: <b id="otpSentMaskedEmail" class="text-blue-800 font-mono"></b></div>
-                  <div class="text-[11px] text-slate-500 mt-0.5">Hiệu lực còn lại: <b id="otpCountdownText" class="text-amber-700 font-mono">05:00</b></div>
-                </div>
-              </div>
-
-              <div>
-                <label class="block text-xs font-bold text-slate-700 text-center uppercase tracking-wider mb-2.5">
-                  Nhập mã OTP 6 chữ số từ Email
-                </label>
-                <div class="flex items-center justify-center gap-2 sm:gap-2.5" id="otpInputsRow">
-                  <input type="text" inputmode="numeric" maxlength="1" id="otpDigit0" data-otp-idx="0" class="otp-box" aria-label="Số OTP 1" />
-                  <input type="text" inputmode="numeric" maxlength="1" id="otpDigit1" data-otp-idx="1" class="otp-box" aria-label="Số OTP 2" />
-                  <input type="text" inputmode="numeric" maxlength="1" id="otpDigit2" data-otp-idx="2" class="otp-box" aria-label="Số OTP 3" />
-                  <input type="text" inputmode="numeric" maxlength="1" id="otpDigit3" data-otp-idx="3" class="otp-box" aria-label="Số OTP 4" />
-                  <input type="text" inputmode="numeric" maxlength="1" id="otpDigit4" data-otp-idx="4" class="otp-box" aria-label="Số OTP 5" />
-                  <input type="text" inputmode="numeric" maxlength="1" id="otpDigit5" data-otp-idx="5" class="otp-box" aria-label="Số OTP 6" />
-                </div>
-              </div>
-
-              <div id="otpVerifyError" class="hidden text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl p-3 font-medium text-center"></div>
-
-              <button type="submit"
-                class="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl transition shadow-md shadow-emerald-600/20 flex items-center justify-center gap-2 text-sm">
-                <i data-lucide="check-circle-2" class="w-4 h-4"></i>
-                <span>Xác thực OTP & Vào Cổng Sinh viên</span>
-              </button>
-
-              <div class="flex items-center justify-between text-xs pt-1">
-                <button type="button" onclick="backToOtpStep1()" class="text-slate-500 hover:text-slate-800 font-semibold flex items-center gap-1">
-                  <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
-                  <span>Đổi Email / MSSV khác</span>
-                </button>
-                <button type="button" id="btnResendOtp" onclick="resendStudentOtp()" disabled
-                  class="text-blue-700 disabled:text-slate-400 font-bold hover:underline">
-                  Gửi lại mã (60s)
-                </button>
-              </div>
-            </form>
-
-            <p id="loginHintText" class="text-[11.5px] text-slate-400 text-center pt-2">
-              Sinh viên đăng nhập bảo mật bằng Mã xác thực OTP gửi qua Email sinh viên đã đăng ký.
-            </p>
-          </div>
-
-          <!-- LUỒNG 2: QUẢN TRỊ VIÊN & CHUYÊN VIÊN -->
-          <form id="loginForm" class="hidden space-y-4">
-            <div>
-              <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Tài khoản nội bộ (Admin / Chuyên viên)</label>
-              <div class="relative">
-                <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400 pointer-events-none">
-                  <i data-lucide="user-check" class="w-4 h-4"></i>
-                </span>
-                <input id="loginUsername" type="text" required autocomplete="username"
-                  placeholder="Nhập tài khoản quản trị hoặc chuyên viên"
-                  class="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-600 focus:border-blue-600 outline-none text-sm font-medium transition" />
-              </div>
-            </div>
-            <div>
-              <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Mật khẩu bảo mật</label>
-              <div class="relative">
-                <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400 pointer-events-none">
-                  <i data-lucide="lock" class="w-4 h-4"></i>
-                </span>
-                <input id="loginPassword" type="password" required autocomplete="current-password"
-                  placeholder="Nhập mật khẩu"
-                  class="w-full pl-10 pr-11 py-3 bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-600 focus:border-blue-600 outline-none text-sm font-medium transition" />
-                <button type="button" onclick="toggleLoginPwdVisibility()" class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-700" title="Ẩn/Hiện mật khẩu">
-                  <i data-lucide="eye" class="w-4 h-4"></i>
-                </button>
-              </div>
-            </div>
-            <div id="loginError" class="hidden text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl p-3 font-medium"></div>
-            <button type="submit"
-              class="w-full py-3 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl transition shadow-md flex items-center justify-center gap-2 text-sm">
-              <i data-lucide="log-in" class="w-4 h-4"></i>
-              <span>Đăng nhập Quản trị Hệ thống</span>
-            </button>
-            <p class="text-[11.5px] text-slate-400 text-center pt-1">
-              Phiên quản trị được ký số HMAC-SHA256 và tự động khóa tạm thời nếu nhập sai quá 5 lần.
-            </p>
-          </form>
-
-          <!-- Thanh công cụ Trải nghiệm nhanh trong chế độ Xem trước (tự động ẩn khi chạy thật trên Google Apps Script) -->
-          <div id="previewQuickBar" class="hidden mt-6 pt-4 border-t border-dashed border-slate-200">
-            <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-200/80 rounded-2xl p-3">
-              <div class="text-[11px] text-slate-600">
-                <span class="font-bold text-blue-800">Chế độ Xem trước Trực quan:</span>
-                Trải nghiệm nhanh luồng xác thực OTP hoặc không gian Quản trị
-              </div>
-              <div class="flex items-center gap-1.5">
-                <button type="button" onclick="quickDemoFillStudent()" class="px-2.5 py-1.5 bg-blue-100 hover:bg-blue-200 text-blue-900 rounded-lg text-[11px] font-bold transition">
-                  Thử OTP Sinh viên
-                </button>
-                <button type="button" onclick="quickDemoLoginAdmin()" class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-[11px] font-bold transition">
-                  Vào nhanh Admin
-                </button>
-              </div>
-            </div>
-          </div>
-
         </div>
       </div>
+    </div>
+
+    <div class="mt-4 text-[11.5px] text-blue-200/80 text-center">
+      351A Lạc Long Quân, Phường Hòa Bình, TP.HCM • Phiên bảo mật HMAC-SHA256
     </div>
   </div>
 
