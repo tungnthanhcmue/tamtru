@@ -236,7 +236,9 @@
           StudentNote: 'Đã đăng ký chủ hộ phòng A002',
           RemindCount: 0,
           LastRemindAt: '',
-          UpdatedAt: '10/12/2026 14:20:00'
+          UpdatedAt: '10/12/2026 14:20:00',
+          ApprovalStatus: 'DA_DUYET',
+          ApprovedAt: '10/12/2026 15:00:00'
         },
         {
           ReportId: 'TT_261202',
@@ -257,7 +259,9 @@
           StudentNote: 'Em mới nộp hồ sơ đợt HK1',
           RemindCount: 1,
           LastRemindAt: '10/12/2026 09:00:00',
-          UpdatedAt: '10/12/2026 15:05:00'
+          UpdatedAt: '10/12/2026 15:05:00',
+          ApprovalStatus: 'CHO_DUYET',
+          ApprovedAt: ''
         }
       ],
       users: [
@@ -429,32 +433,20 @@
                 StudentNote: p.studentNote || '',
                 RemindCount: 0,
                 LastRemindAt: '',
-                UpdatedAt: demoNow()
+                UpdatedAt: demoNow(),
+                ApprovalStatus: 'CHO_DUYET',
+                ApprovedAt: ''
               };
               const idx = DEMO_DB.residenceReports.findIndex(r => r.StudentId === stu.StudentId);
               if (idx >= 0) DEMO_DB.residenceReports[idx] = { ...DEMO_DB.residenceReports[idx], ...rec };
               else DEMO_DB.residenceReports.push(rec);
-              let syncedSt = '', syncedExp = '';
-              if (hasTemp === 'DA_CO') {
-                const eSt = computeClientExpiryState('DA_CO', detExp);
-                if (eSt !== 'HET_HAN') {
-                  syncedSt = 'Đăng ký tạm trú thành công trước đó';
-                  syncedExp = detExp;
-                } else {
-                  syncedSt = '';
-                  syncedExp = detExp;
-                }
-              }
-              stu.TempResStatus = syncedSt;
-              stu.TempResExpiry = syncedExp;
               return resolve({
                 ok: true,
-                syncedTempStatus: syncedSt,
-                syncedTempExpiry: syncedExp,
+                approvalStatus: 'CHO_DUYET',
                 report: rec,
                 message: hasTemp === 'DA_CO'
-                  ? ('Đã lưu kết quả AI: Phòng ' + detRoom + ' • Hết hạn ' + detExp + (permAddr ? (' • Đã ghi nhận ĐC thường trú') : ''))
-                  : 'Đã cập nhật tình trạng: Chưa có thông tin tạm trú.'
+                  ? ('Hệ thống đã ghi nhận thông tin tạm trú (Phòng ' + (detRoom || '-') + ' • Hết hạn ' + (detExp || '-') + ') và chuyển chờ Ban Quản lý duyệt.')
+                  : 'Hệ thống đã ghi nhận tình trạng Chưa có thông tin tạm trú và chuyển chờ Ban Quản lý duyệt.'
               });
             }
             if (fnName === 'apiGetAdminResidenceOverview') {
@@ -479,7 +471,9 @@
                   StudentNote: rep ? (rep.StudentNote || '') : '',
                   RemindCount: rep ? Number(rep.RemindCount || 0) : 0,
                   LastRemindAt: rep ? (rep.LastRemindAt || '') : '',
-                  UpdatedAt: rep ? (rep.UpdatedAt || '') : ''
+                  UpdatedAt: rep ? (rep.UpdatedAt || '') : '',
+                  ApprovalStatus: isUpd ? (rep.ApprovalStatus || 'CHO_DUYET') : '',
+                  ApprovedAt: rep ? (rep.ApprovedAt || '') : ''
                 };
               });
               return resolve({ ok: true, folderUrl: '', remainingQuota: 1450, items });
@@ -512,9 +506,13 @@
               rep.PermanentAddress = cleanPermanentAddressResult_(p.permanentAddress || '');
               rep.UpdatedAt = demoNow();
               if (p.syncToStudent !== false) {
+                rep.ApprovalStatus = 'DA_DUYET';
+                rep.ApprovedAt = rep.UpdatedAt;
                 const eSt = computeClientExpiryState(rep.HasTempRes, rep.DetectedExpiry);
                 stu.TempResStatus = (rep.HasTempRes === 'DA_CO' && eSt !== 'HET_HAN') ? 'Đăng ký tạm trú thành công trước đó' : '';
                 stu.TempResExpiry = rep.HasTempRes === 'DA_CO' ? rep.DetectedExpiry : '';
+              } else if (!rep.ApprovalStatus) {
+                rep.ApprovalStatus = 'CHO_DUYET';
               }
               return resolve({
                 ok: true,
@@ -527,9 +525,51 @@
                   PermanentAddress: rep.PermanentAddress,
                   DataSvTempStatus: stu.TempResStatus || '',
                   DataSvTempExpiry: stu.TempResExpiry || '',
-                  UpdatedAt: rep.UpdatedAt
+                  UpdatedAt: rep.UpdatedAt,
+                  ApprovalStatus: rep.ApprovalStatus,
+                  ApprovedAt: rep.ApprovedAt || ''
                 },
-                message: 'Đã lưu cập nhật phòng & nơi thường trú của ' + stu.FullName + ' (đã đồng bộ sang Data Sinh viên).'
+                message: 'Đã lưu cập nhật của ' + stu.FullName + (p.syncToStudent !== false ? ' & duyệt đồng bộ sang Data Sinh viên.' : '.')
+              });
+            }
+            if (fnName === 'apiAdminApproveResidenceReports') {
+              const p = args[1] || {};
+              const ids = Array.isArray(p.studentIds) ? p.studentIds : (p.studentId ? [p.studentId] : []);
+              const nowStr = demoNow();
+              let approvedCount = 0, skippedCount = 0;
+              const updatedItems = [];
+              ids.forEach(sid => {
+                const stu = DEMO_DB.students.find(s => s.StudentId === sid);
+                const rep = DEMO_DB.residenceReports.find(r => r.StudentId === sid);
+                if (!stu || !rep || !rep.HasTempRes) { skippedCount++; return; }
+                rep.ApprovalStatus = 'DA_DUYET';
+                rep.ApprovedAt = nowStr;
+                const eSt = computeClientExpiryState(rep.HasTempRes, rep.DetectedExpiry);
+                const nextSt = (rep.HasTempRes === 'DA_CO' && eSt !== 'HET_HAN')
+                  ? 'Đăng ký tạm trú thành công trước đó'
+                  : (stu.TempResStatus === 'Đã gửi dịch vụ công' && rep.HasTempRes === 'CHUA_CO' ? stu.TempResStatus : '');
+                const nextExp = rep.HasTempRes === 'DA_CO' ? (rep.DetectedExpiry || '') : '';
+                stu.TempResStatus = nextSt;
+                stu.TempResExpiry = nextExp;
+                approvedCount++;
+                updatedItems.push({
+                  StudentId: sid,
+                  ApprovalStatus: 'DA_DUYET',
+                  ApprovedAt: nowStr,
+                  DataSvTempStatus: nextSt,
+                  DataSvTempExpiry: nextExp
+                });
+              });
+              if (approvedCount === 0) {
+                return reject(new Error('Các sinh viên được chọn chưa gửi thông tin Tình hình tạm trú nên chưa thể duyệt.'));
+              }
+              return resolve({
+                ok: true,
+                approvedCount,
+                skippedCount,
+                approvedAt: nowStr,
+                updatedItems,
+                message: 'Đã duyệt & cập nhật sang Data Sinh viên cho ' + approvedCount + ' hồ sơ' + (skippedCount > 0 ? (' (bỏ qua ' + skippedCount + ' SV chưa gửi).') : '!')
               });
             }
             if (fnName === 'apiAdminResetResidenceReport') {
@@ -539,7 +579,7 @@
               DEMO_DB.residenceReports.forEach(r => {
                 if (ids.has(r.StudentId)) {
                   r.HasTempRes = ''; r.DetectedRoom = ''; r.DetectedExpiry = ''; r.PermanentAddress = '';
-                  r.ImageDataUrl = ''; r.HasImage = false; r.UpdatedAt = '';
+                  r.ImageDataUrl = ''; r.HasImage = false; r.UpdatedAt = ''; r.ApprovalStatus = ''; r.ApprovedAt = '';
                   if (p.sendEmail !== false) { r.RemindCount = Number(r.RemindCount || 0) + 1; r.LastRemindAt = demoNow(); }
                 }
               });
@@ -1695,7 +1735,7 @@
         <div class="flex justify-between py-2 border-b border-slate-100"><span class="text-slate-500">TT Tạm trú:</span><span class="font-bold text-indigo-700 text-right max-w-[190px]">${esc(s.TempResStatus || 'Chưa cập nhật')}</span></div>
         <div class="flex justify-between py-2 border-b border-slate-100"><span class="text-slate-500">Hết hạn tạm trú:</span><span class="font-semibold">${esc(s.TempResExpiry || (STATE.studentResidenceReport && STATE.studentResidenceReport.DetectedExpiry) || '-')}</span></div>
         <div class="py-2 space-y-1">
-          <div class="text-slate-500 text-xs">Địa chỉ thường trú (AI ghi nhận):</div>
+          <div class="text-slate-500 text-xs">Địa chỉ thường trú:</div>
           <div class="font-semibold text-xs text-slate-800 leading-relaxed">${esc(permAddr || 'Chưa cập nhật qua ảnh tạm trú')}</div>
         </div>
       `;
@@ -4907,7 +4947,7 @@
               <div class="text-xs sm:text-sm space-y-1">
                 <div class="font-extrabold text-amber-950">Bạn chưa cập nhật Tình hình tạm trú</div>
                 <p class="text-xs text-amber-800 leading-relaxed">
-                  Hãy chọn <b>Đã có thông tin tạm trú</b> (và tải ảnh chụp màn hình VNeID / giấy CT08 để AI tự phân tích số phòng &amp; ngày hết hạn) hoặc chọn <b>Chưa có thông tin tạm trú</b> rồi bấm Gửi ở bên dưới.
+                  Hãy chọn <b>Đã có thông tin tạm trú</b> (và tải ảnh chụp màn hình VNeID / giấy CT08 để hệ thống tự động kiểm tra số phòng &amp; ngày hết hạn) hoặc chọn <b>Chưa có thông tin tạm trú</b> rồi bấm Gửi ở bên dưới.
                 </p>
               </div>
             </div>
@@ -4918,11 +4958,18 @@
       }
 
       const isHas = rep.HasTempRes === 'DA_CO';
+      const isApproved = rep.ApprovalStatus === 'DA_DUYET';
+      const approvalBadgeHtml = isApproved
+        ? `<span class="px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-200">Đã được Ban Quản lý duyệt &amp; đồng bộ hồ sơ</span>`
+        : `<span class="px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-900 border border-amber-200">Đã gửi • Chờ Ban Quản lý duyệt</span>`;
+
       if (badge) {
-        badge.textContent = isHas ? ('Đã có • ' + (rep.DetectedRoom || 'Đã lưu')) : 'Chưa có TT';
-        badge.className = isHas
+        badge.textContent = isApproved
+          ? (isHas ? ('Đã duyệt • ' + (rep.DetectedRoom || 'Đã lưu')) : 'Đã duyệt • Chưa có TT')
+          : 'Chờ BQL duyệt';
+        badge.className = isApproved
           ? 'px-2 py-0.5 rounded-full text-[10.5px] font-extrabold bg-emerald-100 text-emerald-800'
-          : 'px-2 py-0.5 rounded-full text-[10.5px] font-extrabold bg-rose-100 text-rose-800';
+          : 'px-2 py-0.5 rounded-full text-[10.5px] font-extrabold bg-amber-100 text-amber-900';
       }
 
       if (box) {
@@ -4932,20 +4979,22 @@
           box.innerHTML = `
             <div class="space-y-3.5">
               <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
-                <div class="flex items-center gap-2">
-                  <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
-                  <span class="font-extrabold text-sm text-slate-900">Kết quả AI Phân tích Tình hình Tạm trú đã lưu</span>
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="w-2.5 h-2.5 rounded-full ${isApproved ? 'bg-emerald-500' : 'bg-amber-500'}"></span>
+                  <span class="font-extrabold text-sm text-slate-900">Thông tin Tình hình Tạm trú đã gửi</span>
+                  ${approvalBadgeHtml}
                 </div>
-                <span class="text-xs text-slate-500">Cập nhật lúc: <b>${esc(rep.UpdatedAt || '-')}</b></span>
+                <span class="text-xs text-slate-500">Gửi lúc: <b>${esc(rep.UpdatedAt || '-')}</b></span>
               </div>
 
               <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div class="p-3.5 rounded-2xl bg-emerald-50/80 border border-emerald-200">
-                  <div class="text-[11px] font-bold text-emerald-700 uppercase">Trạng thái</div>
+                  <div class="text-[11px] font-bold text-emerald-700 uppercase">Trạng thái khai báo</div>
                   <div class="text-sm font-extrabold text-emerald-950 mt-1">Đã có thông tin tạm trú</div>
+                  <div class="text-[11px] ${isApproved ? 'text-emerald-700' : 'text-amber-700'} font-semibold mt-0.5">${isApproved ? 'Đã đồng bộ vào Data Sinh viên' : 'Sẽ đồng bộ vào Data SV sau khi BQL duyệt'}</div>
                 </div>
                 <div class="p-3.5 rounded-2xl bg-blue-50/80 border border-blue-200">
-                  <div class="text-[11px] font-bold text-blue-700 uppercase">Phòng tạm trú (AI phân tích)</div>
+                  <div class="text-[11px] font-bold text-blue-700 uppercase">Phòng tạm trú</div>
                   <div class="text-lg font-extrabold font-mono text-blue-950 mt-0.5">${esc(rep.DetectedRoom || 'Ảnh không ghi phòng')}</div>
                   ${mismatch ? `<div class="text-[11px] text-rose-700 font-bold mt-0.5">Khác phòng KTX hiện tại (${esc(stuRoom)})</div>` : ''}
                 </div>
@@ -4960,7 +5009,7 @@
                   <i data-lucide="map-pin" class="w-4 h-4"></i>
                 </div>
                 <div class="min-w-0 flex-1">
-                  <div class="text-[11px] font-bold text-teal-800 uppercase tracking-wider">Địa chỉ thường trú của sinh viên (AI đọc &amp; lưu lại)</div>
+                  <div class="text-[11px] font-bold text-teal-800 uppercase tracking-wider">Địa chỉ thường trú của sinh viên</div>
                   <div class="text-sm font-bold text-slate-900 mt-0.5 leading-snug">
                     ${cleanPermanentAddressResult_(rep.PermanentAddress) ? esc(cleanPermanentAddressResult_(rep.PermanentAddress)) : '<span class="text-xs font-medium text-amber-700 italic">Ảnh đã tải lên chưa hiển thị mục Nơi thường trú (hãy chụp đầy đủ màn hình Thông tin cư trú VNeID nếu cần bổ sung)</span>'}
                   </div>
@@ -4968,7 +5017,7 @@
               </div>
 
               <div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-slate-500">
-                <span>${rep.StudentNote ? ('Ghi chú của bạn: ' + esc(rep.StudentNote)) : 'Nếu thông tin tạm trú thay đổi hoặc mới gia hạn, bạn có thể tải ảnh mới lên bên dưới để cập nhật lại.'}</span>
+                <span>${rep.StudentNote ? ('Ghi chú của bạn: ' + esc(rep.StudentNote)) : 'Nếu thông tin tạm trú thay đổi hoặc mới gia hạn, bạn có thể tải ảnh mới lên bên dưới để gửi lại.'}</span>
                 ${rep.HasImage ? `<button type="button" onclick="openStudentOwnProofModal()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold">Xem ảnh đã tải lên</button>` : ''}
               </div>
             </div>
@@ -4976,9 +5025,12 @@
         } else {
           box.innerHTML = `
             <div class="flex flex-wrap items-center justify-between gap-3 bg-rose-50/80 border border-rose-200 rounded-2xl p-4">
-              <div class="space-y-1">
-                <div class="font-extrabold text-sm text-rose-950">Đã ghi nhận: Chưa có thông tin tạm trú</div>
-                <div class="text-xs text-rose-800">Cập nhật gần nhất: <b>${esc(rep.UpdatedAt || '-')}</b> ${rep.StudentNote ? ('• Ghi chú: ' + esc(rep.StudentNote)) : ''}</div>
+              <div class="space-y-1.5">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="font-extrabold text-sm text-rose-950">Đã gửi khai báo: Chưa có thông tin tạm trú</span>
+                  ${approvalBadgeHtml}
+                </div>
+                <div class="text-xs text-rose-800">Gửi gần nhất: <b>${esc(rep.UpdatedAt || '-')}</b> ${rep.StudentNote ? ('• Ghi chú: ' + esc(rep.StudentNote)) : ''}</div>
                 <div class="text-xs text-slate-600">Khi bạn có thông tin tạm trú trên VNeID hoặc giấy CT08, hãy chọn <b>"Đã có thông tin tạm trú"</b> bên dưới và tải ảnh lên.</div>
               </div>
             </div>
@@ -5036,7 +5088,7 @@
             <span>Không có thông tin tạm trú trên ảnh! Bạn vui lòng chọn mục "Chưa có thông tin tạm trú".</span>
           </div>
           <div class="text-rose-700 leading-relaxed">
-            AI nhận thấy mục <b>Nơi tạm trú</b> trên ảnh đang để trống (chưa đăng ký tạm trú). Hệ thống không chấp nhận gửi ảnh này ở mục Đã có thông tin tạm trú.
+            Hệ thống kiểm tra thấy mục <b>Nơi tạm trú</b> trên ảnh đang để trống (chưa đăng ký tạm trú). Hệ thống không chấp nhận gửi ảnh này ở mục Đã có thông tin tạm trú.
           </div>
           <div>
             <button type="button" onclick="switchToNoTempResFromAlert()"
@@ -5054,7 +5106,7 @@
       box.innerHTML = `
         <div class="font-extrabold text-emerald-900 flex items-center gap-1.5">
           <i data-lucide="zap" class="w-3.5 h-3.5 text-emerald-600"></i>
-          <span>AI đã xác nhận thông tin tạm trú hợp lệ (Bấm Gửi để lưu ngay!):</span>
+          <span>Hệ thống đã kiểm tra thông tin tạm trú hợp lệ (Bấm Gửi để chuyển Ban Quản lý duyệt!):</span>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-slate-800 pt-0.5">
           <div>• Phòng tạm trú: <b class="font-mono text-blue-900">${esc(parsed.room || 'Ảnh không ghi mã phòng')}</b></div>
@@ -5206,7 +5258,7 @@
       document.getElementById('stuResImageFileName').textContent = 'VNeID_TamTru_TayNinh_PhongA001.jpg';
       document.getElementById('stuResImagePreview').src = dataUrl;
       document.getElementById('stuResImagePreviewWrap').classList.remove('hidden');
-      toast('Đã nạp ảnh VNeID 2 cột mẫu — AI đang phân tích trước ngay bên dưới!');
+      toast('Đã nạp ảnh VNeID 2 cột mẫu — Hệ thống đang kiểm tra ngay bên dưới!');
       refreshIcons();
       startEagerBackgroundOcr(dataUrl);
     }
@@ -5924,7 +5976,7 @@
       const pctEl = document.getElementById('stuResAiProgressPct');
       const txtEl = document.getElementById('stuResAiProgressText');
       if (wrap) wrap.classList.remove('hidden');
-      if (txtEl) txtEl.textContent = 'Đang chuẩn hóa bố cục 2 cột VNeID & tăng độ nét chữ...';
+      if (txtEl) txtEl.textContent = 'Hệ thống đang kiểm tra bố cục ảnh & làm rõ nét chữ...';
       if (bar) bar.style.width = '10%';
       if (pctEl) pctEl.textContent = '10%';
 
@@ -5938,8 +5990,8 @@
               if (pctEl) pctEl.textContent = pct + '%';
               if (txtEl) {
                 txtEl.textContent = m.status === 'recognizing text'
-                  ? 'AI đang đọc Nơi thường trú, Phòng tạm trú & Ngày hết hạn...'
-                  : 'Đang khởi tạo mô hình AI nhận diện tiếng Việt...';
+                  ? 'Hệ thống đang kiểm tra Nơi thường trú, Phòng tạm trú & Ngày hết hạn...'
+                  : 'Hệ thống đang kiểm tra thông tin trên ảnh...';
               }
             }
           }
@@ -5971,7 +6023,7 @@
         if (choice === 'DA_CO') {
           let cached = STATE._cachedOcrResult;
           if (!cached && STATE._pendingOcrPromise) {
-            showLoading('Đang kiểm tra thông tin tạm trú trên ảnh...');
+            showLoading('Hệ thống đang kiểm tra thông tin tạm trú trên ảnh...');
             cached = await STATE._pendingOcrPromise;
           }
           if (!cached) {
@@ -5983,7 +6035,7 @@
           clientOcrText = cached.text || '';
           clientParsed = cached.parsed || clientParsed;
 
-          // Nếu AI đọc được ảnh nhưng mục Nơi tạm trú ĐỂ TRỐNG -> Báo lỗi ngay và yêu cầu chọn "Chưa có thông tin tạm trú"!
+          // Nếu hệ thống kiểm tra ảnh thấy mục Nơi tạm trú ĐỂ TRỐNG -> Báo lỗi ngay và yêu cầu chọn "Chưa có thông tin tạm trú"!
           if (clientOcrText.trim() && !clientParsed.hasTempResInfo) {
             hideLoading();
             renderLiveAiPreviewBox(clientParsed);
@@ -5992,7 +6044,7 @@
           }
         }
 
-        showLoading('Đang lưu nhanh kết quả & đồng bộ hồ sơ...');
+        showLoading('Hệ thống đang gửi thông tin chờ Ban Quản lý duyệt...');
 
         const res = await runGAS('apiStudentSubmitResidenceStatus', STATE.token, {
           hasTempRes: choice,
@@ -6003,13 +6055,14 @@
         });
 
         const mergedReport = res.report || null;
-        if (mergedReport && choice === 'DA_CO' && !mergedReport.PermanentAddress && clientParsed.permanentAddress) {
-          mergedReport.PermanentAddress = cleanPermanentAddressResult_(clientParsed.permanentAddress);
+        if (mergedReport) {
+          if (!mergedReport.ApprovalStatus) mergedReport.ApprovalStatus = 'CHO_DUYET';
+          if (choice === 'DA_CO' && !mergedReport.PermanentAddress && clientParsed.permanentAddress) {
+            mergedReport.PermanentAddress = cleanPermanentAddressResult_(clientParsed.permanentAddress);
+          }
         }
         STATE.studentResidenceReport = mergedReport;
         if (STATE.studentProfile) {
-          if (typeof res.syncedTempStatus === 'string') STATE.studentProfile.TempResStatus = res.syncedTempStatus;
-          if (typeof res.syncedTempExpiry === 'string') STATE.studentProfile.TempResExpiry = res.syncedTempExpiry;
           renderStudentProfileCardHtml(STATE.studentProfile);
         }
         clearStudentResImage();
@@ -6034,11 +6087,19 @@
     }
 
     function applyAdminResidenceOverviewResponse(res) {
-      STATE.adminResidenceItems = (res.items || []).map(it => ({
-        ...it,
-        RoomBlock: it.RoomBlock || extractClientRoomBlock(it.CurrentRoom || it.DetectedRoom),
-        PermanentAddress: cleanPermanentAddressResult_(it.PermanentAddress || '')
-      }));
+      STATE.adminResidenceItems = (res.items || []).map(it => {
+        const isUpd = Boolean(it.IsUpdated);
+        const appSt = !isUpd
+          ? ''
+          : (it.ApprovalStatus === 'DA_DUYET' || it.AiSource === 'ADMIN_MANUAL' ? 'DA_DUYET' : 'CHO_DUYET');
+        return {
+          ...it,
+          ApprovalStatus: appSt,
+          ApprovedAt: it.ApprovedAt || '',
+          RoomBlock: it.RoomBlock || extractClientRoomBlock(it.CurrentRoom || it.DetectedRoom),
+          PermanentAddress: cleanPermanentAddressResult_(it.PermanentAddress || '')
+        };
+      });
       STATE.residenceFolderUrl = res.folderUrl || '';
       STATE.remainingMailQuota = typeof res.remainingQuota === 'number' ? res.remainingQuota : null;
       updateAdminResidenceHeaderBadges();
@@ -6176,16 +6237,16 @@
     function renderAdminResidenceStats() {
       const items = STATE.adminResidenceItems || [];
       const total = items.length;
-      const updated = items.filter(x => x.IsUpdated).length;
-      const unupdated = total - updated;
-      const hasTemp = items.filter(x => x.HasTempRes === 'DA_CO').length;
+      const pendingApprove = items.filter(x => x.IsUpdated && x.ApprovalStatus !== 'DA_DUYET').length;
+      const approved = items.filter(x => x.IsUpdated && x.ApprovalStatus === 'DA_DUYET').length;
+      const unupdated = items.filter(x => !x.IsUpdated).length;
       const noOrExpired = items.filter(x => x.HasTempRes === 'CHUA_CO' || x.ExpiryState === 'HET_HAN' || x.ExpiryState === 'SAP_HET_HAN').length;
 
       const cards = [
         { label: 'Tổng sinh viên KTX', val: total, key: 'ALL', accent: 'text-slate-900', bar: 'bg-slate-800' },
-        { label: 'Đã cập nhật tình hình', val: updated, key: 'DA_CAP_NHAT', accent: 'text-blue-700', bar: 'bg-blue-600' },
+        { label: 'Chờ Admin duyệt', val: pendingApprove, key: 'CHO_DUYET', accent: 'text-blue-700', bar: 'bg-blue-600' },
+        { label: 'Đã duyệt (Vào Data SV)', val: approved, key: 'DA_DUYET', accent: 'text-emerald-700', bar: 'bg-emerald-500' },
         { label: 'Chưa cập nhật (Cần nhắc)', val: unupdated, key: 'CHUA_CAP_NHAT', accent: 'text-amber-700', bar: 'bg-amber-500' },
-        { label: 'Đã có thông tin tạm trú', val: hasTemp, key: 'DA_CO', accent: 'text-emerald-700', bar: 'bg-emerald-500' },
         { label: 'Chưa có / Sắp & Hết hạn', val: noOrExpired, key: 'CHUA_HOAC_HAN', accent: 'text-rose-700', bar: 'bg-rose-500' }
       ];
       const box = document.getElementById('resOverviewStats');
@@ -6213,6 +6274,10 @@
         document.getElementById('resFilterRoom').value = 'ALL';
         if (fSearch) fSearch.value = '';
         populateResBlockAndRoomDropdowns();
+      } else if (mode === 'CHO_DUYET') {
+        fUpd.value = 'CHO_DUYET';
+      } else if (mode === 'DA_DUYET') {
+        fUpd.value = 'DA_DUYET';
       } else if (mode === 'DA_CAP_NHAT') {
         fUpd.value = 'DA_CAP_NHAT';
       } else if (mode === 'CHUA_CAP_NHAT') {
@@ -6237,6 +6302,8 @@
       const q = (document.getElementById('resFilterSearch')?.value || '').trim().toLowerCase();
 
       return (STATE.adminResidenceItems || []).filter(it => {
+        if (upd === 'CHO_DUYET' && !(it.IsUpdated && it.ApprovalStatus !== 'DA_DUYET')) return false;
+        if (upd === 'DA_DUYET' && !(it.IsUpdated && it.ApprovalStatus === 'DA_DUYET')) return false;
         if (upd === 'DA_CAP_NHAT' && !it.IsUpdated) return false;
         if (upd === 'CHUA_CAP_NHAT' && it.IsUpdated) return false;
 
@@ -6271,17 +6338,24 @@
 
     function updateResFilterEmailButtonLabels(filteredList) {
       const checkedIds = Array.from(document.querySelectorAll('.res-stu-chk:checked')).map(c => c.value);
+      const appLbl = document.getElementById('btnBatchApproveResLabel');
       const reqLbl = document.getElementById('btnSendReqByFilterLabel');
       const remLbl = document.getElementById('btnSendRemByFilterLabel');
       const blk = document.getElementById('resFilterBlock')?.value || 'ALL';
       const scopeTag = blk !== 'ALL' ? `Dãy ${blk}` : 'đang lọc';
 
       if (checkedIds.length > 0) {
+        const checkedSet = new Set(checkedIds);
+        const approvableChecked = (STATE.adminResidenceItems || []).filter(x => checkedSet.has(x.StudentId) && x.IsUpdated).length;
+        if (appLbl) appLbl.textContent = `Duyệt mục đã chọn (${approvableChecked || checkedIds.length})`;
         if (reqLbl) reqLbl.textContent = `Gửi mail đề nghị (${checkedIds.length} SV chọn)`;
         if (remLbl) remLbl.textContent = `Gửi mail nhắc (${checkedIds.length} SV chọn)`;
       } else {
-        const withEmail = (filteredList || []).filter(x => x.Email && x.Email.includes('@'));
+        const list = filteredList || [];
+        const pendingInFilter = list.filter(x => x.IsUpdated && x.ApprovalStatus !== 'DA_DUYET');
+        const withEmail = list.filter(x => x.Email && x.Email.includes('@'));
         const unupdatedWithEmail = withEmail.filter(x => !x.IsUpdated);
+        if (appLbl) appLbl.textContent = `Duyệt chờ duyệt ${scopeTag} (${pendingInFilter.length})`;
         if (reqLbl) reqLbl.textContent = `Gửi mail đề nghị ${scopeTag} (${withEmail.length})`;
         if (remLbl) remLbl.textContent = `Gửi mail nhắc ${scopeTag} (${unupdatedWithEmail.length})`;
       }
@@ -6307,9 +6381,13 @@
       }
 
       tbody.innerHTML = list.map(it => {
-        const updHtml = it.IsUpdated
-          ? `<span class="inline-block px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">Đã cập nhật</span><div class="text-[11px] text-slate-400 mt-0.5">${esc(it.UpdatedAt)}</div>`
-          : `<span class="inline-block px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200">Chưa cập nhật</span>`;
+        const isApproved = it.IsUpdated && it.ApprovalStatus === 'DA_DUYET';
+        const isPending = it.IsUpdated && it.ApprovalStatus !== 'DA_DUYET';
+        const updHtml = !it.IsUpdated
+          ? `<span class="inline-block px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200">Chưa cập nhật</span>`
+          : (isApproved
+              ? `<span class="inline-block px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">Đã duyệt Data SV</span><div class="text-[11px] text-slate-400 mt-0.5">${esc(it.ApprovedAt || it.UpdatedAt)}</div>`
+              : `<span class="inline-block px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-50 text-blue-800 border border-blue-300">Chờ Admin duyệt</span><div class="text-[11px] text-slate-400 mt-0.5">Gửi: ${esc(it.UpdatedAt)}</div>`);
 
         const remindBadge = it.RemindCount > 0
           ? `<div class="text-[10.5px] text-indigo-700 font-semibold mt-0.5" title="Gửi gần nhất: ${esc(it.LastRemindAt)}">Đã gửi mail ${it.RemindCount} lần</div>`
@@ -6319,8 +6397,11 @@
           ? `<span class="text-xs text-slate-400 italic">Chưa khai báo</span>`
           : (it.HasTempRes === 'DA_CO'
               ? `<span class="inline-block px-2.5 py-0.5 rounded-lg text-xs font-bold bg-blue-50 text-blue-800 border border-blue-200">Đã có tạm trú</span>` +
-                (it.DataSvTempStatus ? `<div class="text-[10.5px] text-emerald-700 font-semibold mt-0.5">${esc(it.DataSvTempStatus)}</div>` : '')
-              : `<span class="inline-block px-2.5 py-0.5 rounded-lg text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200">Chưa có tạm trú</span>`);
+                (isApproved && it.DataSvTempStatus
+                  ? `<div class="text-[10.5px] text-emerald-700 font-semibold mt-0.5">${esc(it.DataSvTempStatus)}</div>`
+                  : (isPending ? `<div class="text-[10.5px] text-amber-700 font-semibold mt-0.5">Chưa đồng bộ Data SV (Chờ duyệt)</div>` : ''))
+              : `<span class="inline-block px-2.5 py-0.5 rounded-lg text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200">Chưa có tạm trú</span>` +
+                (isPending ? `<div class="text-[10.5px] text-amber-700 font-semibold mt-0.5">Chờ duyệt</div>` : ''));
 
         const detRoomHtml = it.HasTempRes === 'DA_CO'
           ? `<div class="font-mono font-extrabold text-blue-900">${esc(it.DetectedRoom || '-')}</div>` +
@@ -6328,7 +6409,7 @@
           : `<span class="text-slate-400">-</span>`;
 
         return `
-          <tr class="hover:bg-slate-50/80 transition">
+          <tr class="hover:bg-slate-50/80 transition ${isPending ? 'bg-blue-50/20' : ''}">
             <td class="p-3"><input type="checkbox" class="res-stu-chk" value="${esc(it.StudentId)}" onchange="updateResFilterEmailButtonLabels(getFilteredAdminResidenceItems())" /></td>
             <td class="p-3">
               <div class="font-bold text-slate-900">${esc(it.FullName)}</div>
@@ -6346,7 +6427,7 @@
             <td class="p-3">${hasTempHtml}</td>
             <td class="p-3 text-xs">
               <button type="button" onclick="openResProofModal('${esc(it.StudentId)}', 'resModalRoom')"
-                class="text-left group hover:bg-blue-50/80 px-1.5 py-1 -mx-1.5 rounded-lg transition" title="Bấm để sửa Phòng tạm trú AI đọc">
+                class="text-left group hover:bg-blue-50/80 px-1.5 py-1 -mx-1.5 rounded-lg transition" title="Bấm để sửa Phòng tạm trú">
                 ${detRoomHtml}
                 <div class="text-[10px] text-blue-600 font-semibold opacity-0 group-hover:opacity-100">Sửa phòng ✎</div>
               </button>
@@ -6354,7 +6435,7 @@
             <td class="p-3 text-xs">${renderExpiryBadgeHtml(it.HasTempRes, it.DetectedExpiry)}</td>
             <td class="p-3 text-xs max-w-[240px]">
               <button type="button" onclick="openResProofModal('${esc(it.StudentId)}', 'resModalPermanentAddress')"
-                class="text-left group hover:bg-blue-50/80 px-1.5 py-1 -mx-1.5 rounded-lg transition w-full" title="Bấm để sửa Nơi thường trú sau khi AI đọc">
+                class="text-left group hover:bg-blue-50/80 px-1.5 py-1 -mx-1.5 rounded-lg transition w-full" title="Bấm để sửa Nơi thường trú">
                 ${it.PermanentAddress
                   ? `<div class="text-slate-800 group-hover:text-blue-800 font-medium leading-snug line-clamp-2" title="${esc(it.PermanentAddress)}">${esc(it.PermanentAddress)}</div><div class="text-[10px] text-blue-600 font-semibold opacity-0 group-hover:opacity-100">Sửa nơi thường trú ✎</div>`
                   : (it.HasTempRes === 'DA_CO'
@@ -6363,6 +6444,7 @@
               </button>
             </td>
             <td class="p-3 text-right space-x-1 whitespace-nowrap">
+              ${isPending ? `<button type="button" onclick="approveOneResidenceReportUI('${esc(it.StudentId)}')" class="px-2.5 py-1.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold shadow-sm" title="Duyệt thông tin này & cập nhật sang bảng Data Sinh viên">Duyệt</button>` : ''}
               <button type="button" onclick="openResProofModal('${esc(it.StudentId)}')"
                 class="px-2.5 py-1.5 text-xs ${it.HasImage ? 'bg-blue-600 hover:bg-blue-700 text-white' : 'bg-slate-100 hover:bg-slate-200 text-slate-700'} rounded-lg font-bold"
                 title="Xem ảnh minh chứng, sửa Phòng & sửa Nơi thường trú">
@@ -6402,7 +6484,12 @@
       if (itemObj && itemObj.AiRawText) {
         aiBox.classList.remove('hidden');
         document.getElementById('resModalAiRawText').textContent = itemObj.AiRawText;
-        document.getElementById('resModalAiSource').textContent = itemObj.AiSource || 'AI_OCR';
+        const srcMap = {
+          NEURAL_OCR_AI: 'Hệ thống kiểm tra tự động',
+          GEMINI_VISION_AI: 'Hệ thống kiểm tra hình ảnh',
+          ADMIN_MANUAL: 'Quản trị viên cập nhật'
+        };
+        document.getElementById('resModalAiSource').textContent = srcMap[itemObj.AiSource] || 'Hệ thống tự động';
       } else {
         aiBox.classList.add('hidden');
       }
@@ -6510,6 +6597,12 @@
           it.ExpiryState = computeClientExpiryState(hasTempRes, nextExp);
           it.RoomMismatch = Boolean(hasTempRes === 'DA_CO' && nextDetRoom && nextCurRoom && nextDetRoom.toUpperCase() !== nextCurRoom.toUpperCase());
           it.UpdatedAt = (res.updated && res.updated.UpdatedAt) || new Date().toLocaleString('vi-VN');
+          if (syncToStudent) {
+            it.ApprovalStatus = 'DA_DUYET';
+            it.ApprovedAt = (res.updated && res.updated.ApprovedAt) || it.UpdatedAt;
+          } else if (!it.ApprovalStatus) {
+            it.ApprovalStatus = 'CHO_DUYET';
+          }
           if (res.updated && res.updated.DataSvTempStatus !== undefined) {
             it.DataSvTempStatus = res.updated.DataSvTempStatus;
             it.DataSvTempExpiry = res.updated.DataSvTempExpiry || '';
@@ -6534,6 +6627,110 @@
 
         closeModal('resProofModal');
         populateResBlockAndRoomDropdowns();
+        renderAdminResidenceStats();
+        renderAdminResidenceTable();
+        toast(res.message);
+      } catch (err) {
+        toast(err.message, 'error');
+      } finally {
+        hideLoading();
+      }
+    }
+
+    // ----------------- ADMIN DUYỆT LẺ & TÍCH CHỌN DUYỆT HÀNG LOẠT SANG DATA SINH VIÊN -----------------
+    function applyApprovedResidenceItemsToRam(updatedItems, fallbackApprovedAt) {
+      const updMap = {};
+      (updatedItems || []).forEach(u => { updMap[u.StudentId] = u; });
+      const stamp = fallbackApprovedAt || new Date().toLocaleString('vi-VN');
+
+      (STATE.adminResidenceItems || []).forEach(it => {
+        const u = updMap[it.StudentId];
+        if (!u) return;
+        it.ApprovalStatus = 'DA_DUYET';
+        it.ApprovedAt = u.ApprovedAt || stamp;
+        it.DataSvTempStatus = u.DataSvTempStatus || '';
+        it.DataSvTempExpiry = u.DataSvTempExpiry || '';
+
+        const stu = (STATE.students || []).find(s => s.StudentId === it.StudentId);
+        if (stu) {
+          stu.TempResStatus = it.DataSvTempStatus;
+          stu.TempResExpiry = it.DataSvTempExpiry;
+        }
+      });
+    }
+
+    async function approveOneResidenceReportUI(studentId) {
+      const it = (STATE.adminResidenceItems || []).find(x => x.StudentId === studentId);
+      if (!it || !it.IsUpdated) {
+        toast('Sinh viên này chưa gửi thông tin Tình hình tạm trú.', 'warn');
+        return;
+      }
+      try {
+        showLoading(`Hệ thống đang duyệt & đồng bộ Data Sinh viên cho ${it.FullName}...`);
+        const res = await runGAS('apiAdminApproveResidenceReports', STATE.token, {
+          studentIds: [studentId]
+        });
+        applyApprovedResidenceItemsToRam(res.updatedItems || [{
+          StudentId: studentId,
+          ApprovalStatus: 'DA_DUYET',
+          ApprovedAt: res.approvedAt,
+          DataSvTempStatus: (it.HasTempRes === 'DA_CO' && it.ExpiryState !== 'HET_HAN') ? 'Đăng ký tạm trú thành công trước đó' : '',
+          DataSvTempExpiry: it.HasTempRes === 'DA_CO' ? (it.DetectedExpiry || '') : ''
+        }], res.approvedAt);
+        renderAdminResidenceStats();
+        renderAdminResidenceTable();
+        toast(res.message || `Đã duyệt & cập nhật Data Sinh viên cho ${it.FullName}!`);
+      } catch (err) {
+        toast(err.message, 'error');
+      } finally {
+        hideLoading();
+      }
+    }
+
+    async function batchApproveResidenceReportsUI() {
+      const checkedIds = Array.from(document.querySelectorAll('.res-stu-chk:checked')).map(c => c.value);
+      let targetItems = [];
+      let scopeText = '';
+
+      if (checkedIds.length > 0) {
+        const chkSet = new Set(checkedIds);
+        const allChecked = (STATE.adminResidenceItems || []).filter(x => chkSet.has(x.StudentId));
+        targetItems = allChecked.filter(x => x.IsUpdated);
+        if (targetItems.length === 0) {
+          toast('Các sinh viên bạn tích chọn đều chưa gửi thông tin Tình hình tạm trú nên chưa thể duyệt.', 'warn');
+          return;
+        }
+        const skippedCnt = allChecked.length - targetItems.length;
+        scopeText = `${targetItems.length} hồ sơ đã tích chọn` + (skippedCnt > 0 ? ` (tự động bỏ qua ${skippedCnt} SV chưa gửi)` : '');
+      } else {
+        const filteredPending = getFilteredAdminResidenceItems().filter(x => x.IsUpdated && x.ApprovalStatus !== 'DA_DUYET');
+        if (filteredPending.length === 0) {
+          toast('Không có hồ sơ nào đang ở trạng thái "Chờ Admin duyệt" trong danh sách lọc hiện tại. Hãy tích chọn sinh viên hoặc lọc mục Chờ Admin duyệt.', 'warn');
+          return;
+        }
+        targetItems = filteredPending;
+        const blk = document.getElementById('resFilterBlock')?.value || 'ALL';
+        const rm = document.getElementById('resFilterRoom')?.value || 'ALL';
+        const areaTxt = rm !== 'ALL' ? `Phòng ${rm}` : (blk !== 'ALL' ? `Dãy ${blk}` : 'danh sách đang lọc');
+        scopeText = `${targetItems.length} hồ sơ đang Chờ Admin duyệt thuộc ${areaTxt}`;
+      }
+
+      const ok = await uiConfirm(
+        `Xác nhận DUYỆT HÀNG LOẠT ${scopeText}?
+
+Sau khi duyệt, hệ thống sẽ cập nhật chính thức kết quả tạm trú sang bảng Data Sinh viên (các hồ sơ đã đăng ký và còn hạn sẽ được ghi nhận "Đăng ký tạm trú thành công trước đó").`,
+        'Duyệt hàng loạt Tình hình tạm trú',
+        `Duyệt ${targetItems.length} hồ sơ`
+      );
+      if (!ok) return;
+
+      try {
+        showLoading(`Hệ thống đang duyệt hàng loạt ${targetItems.length} hồ sơ & cập nhật Data Sinh viên...`);
+        const targetIds = targetItems.map(x => x.StudentId);
+        const res = await runGAS('apiAdminApproveResidenceReports', STATE.token, {
+          studentIds: targetIds
+        });
+        applyApprovedResidenceItemsToRam(res.updatedItems || [], res.approvedAt);
         renderAdminResidenceStats();
         renderAdminResidenceTable();
         toast(res.message);
@@ -6592,6 +6789,8 @@
           it.HasImage = false;
           it.AiRawText = '';
           it.UpdatedAt = '';
+          it.ApprovalStatus = '';
+          it.ApprovedAt = '';
           if (res.mailSent > 0) {
             it.RemindCount = Number(it.RemindCount || 0) + 1;
             it.LastRemindAt = nowTxt;
@@ -6753,13 +6952,14 @@
         'Dãy nhà': it.RoomBlock ? ('Dãy ' + it.RoomBlock) : '',
         'Phòng KTX hiện tại': it.CurrentRoom || '',
         'Đã cập nhật tình hình': it.IsUpdated ? 'Đã cập nhật' : 'Chưa cập nhật',
+        'Trạng thái Admin duyệt': !it.IsUpdated ? 'Chưa gửi' : (it.ApprovalStatus === 'DA_DUYET' ? 'Đã duyệt (Đã đồng bộ Data SV)' : 'Chờ Admin duyệt'),
         'Đã có thông tin tạm trú': !it.IsUpdated ? 'Chưa khai báo' : (it.HasTempRes === 'DA_CO' ? 'Đã có tạm trú' : 'Chưa có tạm trú'),
         'Trạng thái Data SV': it.DataSvTempStatus || '',
-        'Phòng tạm trú (AI phân tích)': it.DetectedRoom || '',
+        'Phòng tạm trú': it.DetectedRoom || '',
         'Đối chiếu phòng': it.RoomMismatch ? ('Lệch phòng (KTX: ' + it.CurrentRoom + ')') : (it.HasTempRes === 'DA_CO' ? 'Khớp phòng' : ''),
         'Ngày hết hạn tạm trú': it.DetectedExpiry || '',
         'Tình trạng thời hạn': expStateLabel[it.ExpiryState] || '',
-        'Địa chỉ thường trú (AI ghi nhận)': cleanPermanentAddressResult_(it.PermanentAddress || ''),
+        'Địa chỉ thường trú': cleanPermanentAddressResult_(it.PermanentAddress || ''),
         'Số lần gửi mail nhắc': it.RemindCount || 0,
         'Lần nhắc gần nhất': it.LastRemindAt || '',
         'Thời gian SV cập nhật': it.UpdatedAt || '',
