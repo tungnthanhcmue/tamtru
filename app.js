@@ -366,11 +366,16 @@
               const prevRec = DEMO_DB.residenceReports.find(r => r.StudentId === stu.StudentId);
               let detRoom = '', detExp = '', permAddr = '', rawSum = '';
               if (hasTemp === 'DA_CO') {
-                const parsed = parseClientResidenceOcrText(p.clientOcrText || '', stu.Room, stu.Dob);
-                detRoom = parsed.room || stu.Room || 'A001';
-                detExp = parsed.expiry || '30/06/2027';
-                permAddr = parsed.permanentAddress || (prevRec && prevRec.PermanentAddress) || 'Ấp Bình Phú, Xã Bình Tịnh, Huyện Tân Trụ, Tỉnh Long An';
-                rawSum = (p.clientOcrText || '').replace(/\s+/g, ' ').trim().slice(0, 300) || ('Thường trú: ' + permAddr + ' • Tạm trú: Phòng ' + detRoom + ' • Hạn ' + detExp);
+                const parsed = (p.clientParsed && typeof p.clientParsed.hasTempResInfo === 'boolean')
+                  ? p.clientParsed
+                  : parseClientResidenceOcrText(p.clientOcrText || '', stu.Dob);
+                if (!parsed.hasTempResInfo) {
+                  return reject(new Error('Không có thông tin tạm trú trên ảnh tải lên! Bạn vui lòng chọn mục "Chưa có thông tin tạm trú" rồi bấm Gửi.'));
+                }
+                detRoom = parsed.room || '';
+                detExp = parsed.expiry || '';
+                permAddr = cleanPermanentAddressResult_(parsed.permanentAddress || (prevRec && prevRec.PermanentAddress) || '');
+                rawSum = (p.clientOcrText || '').replace(/\s+/g, ' ').trim().slice(0, 300);
               }
               const rec = {
                 ReportId: 'TT_' + Date.now(),
@@ -4420,8 +4425,8 @@
           : 'flex items-center justify-center gap-2 py-2.5 px-3.5 rounded-xl text-xs sm:text-sm font-bold transition bg-white text-slate-700 hover:text-blue-800 border border-slate-200/80';
       }
       if (isRes) {
-        const demoBtn = document.getElementById('btnDemoSampleVneid');
-        if (demoBtn) demoBtn.classList.toggle('hidden', !(STATE.isPreviewDemo || isIsolatedPreviewEnvironment()));
+        const demoGrp = document.getElementById('demoSampleVneidGroup');
+        if (demoGrp) demoGrp.classList.toggle('hidden', !(STATE.isPreviewDemo || isIsolatedPreviewEnvironment()));
         renderStudentResidenceSection();
       }
       refreshIcons();
@@ -4475,8 +4480,8 @@
       const rep = STATE.studentResidenceReport;
       const badge = document.getElementById('stuResNavBadge');
       const box = document.getElementById('stuResCurrentSummary');
-      const demoBtn = document.getElementById('btnDemoSampleVneid');
-      if (demoBtn) demoBtn.classList.toggle('hidden', !(STATE.isPreviewDemo || isIsolatedPreviewEnvironment()));
+      const demoGrp = document.getElementById('demoSampleVneidGroup');
+      if (demoGrp) demoGrp.classList.toggle('hidden', !(STATE.isPreviewDemo || isIsolatedPreviewEnvironment()));
 
       if (!rep || !rep.HasTempRes) {
         if (badge) {
@@ -4531,7 +4536,7 @@
                 </div>
                 <div class="p-3.5 rounded-2xl bg-blue-50/80 border border-blue-200">
                   <div class="text-[11px] font-bold text-blue-700 uppercase">Phòng tạm trú (AI phân tích)</div>
-                  <div class="text-lg font-extrabold font-mono text-blue-950 mt-0.5">${esc(rep.DetectedRoom || 'Đang đối chiếu')}</div>
+                  <div class="text-lg font-extrabold font-mono text-blue-950 mt-0.5">${esc(rep.DetectedRoom || 'Ảnh không ghi phòng')}</div>
                   ${mismatch ? `<div class="text-[11px] text-rose-700 font-bold mt-0.5">Khác phòng KTX hiện tại (${esc(stuRoom)})</div>` : ''}
                 </div>
                 <div class="p-3.5 rounded-2xl bg-indigo-50/80 border border-indigo-200">
@@ -4599,22 +4604,51 @@
       });
     }
 
+    function switchToNoTempResFromAlert() {
+      clearStudentResImage();
+      selectStudentResChoice('CHUA_CO');
+      toast('Đã chuyển sang mục "Chưa có thông tin tạm trú". Hãy bấm nút Gửi bên dưới để lưu!', 'warn');
+    }
+
     function renderLiveAiPreviewBox(parsed) {
       const box = document.getElementById('stuResLiveAiPreview');
       if (!box) return;
-      if (!parsed || (!parsed.room && !parsed.expiry && !parsed.permanentAddress)) {
+      if (!parsed) {
         box.classList.add('hidden');
         return;
       }
-      box.classList.remove('hidden');
+      // Nếu ảnh KHÔNG CÓ thông tin tạm trú (VD: mục Nơi tạm trú trên VNeID đang để trống), báo lỗi đỏ ngay lập tức!
+      if (!parsed.hasTempResInfo) {
+        box.className = 'bg-rose-50 border-2 border-rose-300 rounded-2xl p-4 text-xs space-y-2.5';
+        box.innerHTML = `
+          <div class="font-extrabold text-rose-800 flex items-start gap-2 text-xs sm:text-sm">
+            <i data-lucide="octagon-alert" class="w-4 h-4 text-rose-600 shrink-0 mt-0.5"></i>
+            <span>Không có thông tin tạm trú trên ảnh! Bạn vui lòng chọn mục "Chưa có thông tin tạm trú".</span>
+          </div>
+          <div class="text-rose-700 leading-relaxed">
+            AI nhận thấy mục <b>Nơi tạm trú</b> trên ảnh đang để trống (chưa đăng ký tạm trú). Hệ thống không chấp nhận gửi ảnh này ở mục Đã có thông tin tạm trú.
+          </div>
+          <div>
+            <button type="button" onclick="switchToNoTempResFromAlert()"
+              class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-xs shadow-sm transition">
+              Chuyển sang chọn "Chưa có thông tin tạm trú" ngay
+            </button>
+          </div>
+        `;
+        refreshIcons();
+        toast('Không có thông tin tạm trú trên ảnh! Bạn vui lòng chọn chưa có thông tin.', 'error');
+        return;
+      }
+
+      box.className = 'bg-emerald-50/90 border border-emerald-200 rounded-2xl p-3.5 text-xs space-y-1.5';
       box.innerHTML = `
         <div class="font-extrabold text-emerald-900 flex items-center gap-1.5">
           <i data-lucide="zap" class="w-3.5 h-3.5 text-emerald-600"></i>
-          <span>AI đã phân tích xong ảnh (Bấm Gửi để lưu ngay lập tức!):</span>
+          <span>AI đã xác nhận thông tin tạm trú hợp lệ (Bấm Gửi để lưu ngay!):</span>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-slate-800 pt-0.5">
-          <div>• Phòng tạm trú: <b class="font-mono text-blue-900">${esc(parsed.room || 'Đối chiếu phòng KTX')}</b></div>
-          <div>• Ngày hết hạn: <b class="font-mono text-emerald-800">${esc(parsed.expiry || 'Đang đối chiếu')}</b></div>
+          <div>• Phòng tạm trú: <b class="font-mono text-blue-900">${esc(parsed.room || 'Ảnh không ghi mã phòng')}</b></div>
+          <div>• Ngày hết hạn: <b class="font-mono text-emerald-800">${esc(parsed.expiry || 'Chưa rõ ngày')}</b></div>
           <div class="sm:col-span-2">• Nơi thường trú: <b class="text-slate-900">${esc(parsed.permanentAddress || 'Chưa thấy trên ảnh')}</b></div>
         </div>
       `;
@@ -4630,9 +4664,8 @@
       STATE._pendingOcrPromise = (async () => {
         const text = await runClientVietnameseOcr(dataUrl);
         if (STATE._activeOcrToken !== jobToken) return null;
-        const stuRoom = (STATE.studentProfile && STATE.studentProfile.Room) || '';
         const stuDob = (STATE.studentProfile && STATE.studentProfile.Dob) || '';
-        const parsed = parseClientResidenceOcrText(text, stuRoom, stuDob);
+        const parsed = parseClientResidenceOcrText(text, stuDob);
         const result = { text, parsed };
         STATE._cachedOcrResult = result;
         document.getElementById('stuResAiProgressWrap')?.classList.add('hidden');
@@ -4764,6 +4797,62 @@
       document.getElementById('stuResImagePreview').src = dataUrl;
       document.getElementById('stuResImagePreviewWrap').classList.remove('hidden');
       toast('Đã nạp ảnh VNeID 2 cột mẫu — AI đang phân tích trước ngay bên dưới!');
+      refreshIcons();
+      startEagerBackgroundOcr(dataUrl);
+    }
+
+    function useSampleEmptyVneidImage() {
+      // Ảnh VNeID có Nơi thường trú & Nơi ở hiện tại nhưng mục Nơi tạm trú ĐỂ TRỐNG (giống hệt ảnh thực tế sinh viên chưa có tạm trú)
+      const c = document.createElement('canvas');
+      c.width = 1080;
+      c.height = 620;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, c.width, c.height);
+
+      ctx.fillStyle = '#262629';
+      ctx.font = 'bold 34px Arial, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('Thông tin cư trú', 42, 78);
+
+      const drawDiv = (y) => { ctx.fillStyle = '#f1f1f4'; ctx.fillRect(42, y, c.width - 84, 2); };
+
+      ctx.fillStyle = '#8a8a8e';
+      ctx.font = '27px Arial, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('Nơi thường trú', 42, 184);
+      ctx.fillStyle = '#262629';
+      ctx.font = '28px Arial, sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText('Thôn Phan Hòa, Xã Bắc Bình, Tỉnh Lâm', c.width - 44, 164);
+      ctx.fillText('Đồng', c.width - 44, 206);
+
+      drawDiv(258);
+
+      // Mục Nơi tạm trú ĐỂ TRỐNG hoàn toàn bên phải
+      ctx.fillStyle = '#8a8a8e';
+      ctx.font = '27px Arial, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('Nơi tạm trú', 42, 332);
+
+      drawDiv(392);
+
+      ctx.fillStyle = '#8a8a8e';
+      ctx.font = '27px Arial, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('Nơi ở hiện tại', 42, 488);
+      ctx.fillStyle = '#262629';
+      ctx.font = '28px Arial, sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText('Thôn Phan Hòa, Xã Bắc Bình, Tỉnh Lâm', c.width - 44, 468);
+      ctx.fillText('Đồng', c.width - 44, 510);
+
+      const dataUrl = c.toDataURL('image/jpeg', 0.92);
+      STATE.stuResImageBase64 = dataUrl;
+      selectStudentResChoice('DA_CO');
+      document.getElementById('stuResImageFileName').textContent = 'VNeID_ChuaCoTamTru_LamDong.jpg';
+      document.getElementById('stuResImagePreview').src = dataUrl;
+      document.getElementById('stuResImagePreviewWrap').classList.remove('hidden');
       refreshIcons();
       startEagerBackgroundOcr(dataUrl);
     }
@@ -5210,26 +5299,141 @@
       });
     }
 
-    function parseClientResidenceOcrText(rawText, fallbackRoom = '', studentDob = '') {
+    /**
+     * Bóc tách nội dung mục "Nơi tạm trú" trên ảnh VNeID / CT08 để kiểm tra ảnh thực sự CÓ thông tin tạm trú hay đang ĐỂ TRỐNG,
+     * đồng thời chỉ bóc tách Mã phòng tạm trú từ phần thông tin tạm trú (tuyệt đối không lấy nhầm phòng trong hồ sơ KTX khi ảnh trống).
+     */
+    function extractTemporaryResidenceSectionFromText_(rawText) {
+      const normSrc = String(rawText || '').normalize('NFC').replace(/\r/g, '\n');
+      if (!normSrc.trim()) return { hasTempLabel: false, tempAddress: '' };
+
+      const shadowAll = buildAsciiShadow1To1_(normSrc);
+      const origLines = normSrc.split('\n');
+      const asciiLines = shadowAll.split('\n');
+
+      const TEMP_LABEL_RX = /(?:n[o0]i\s+tam\s+tru|n[o0]l\s+tam\s+tru|dia\s+chi\s+tam\s+tru|dang\s+ky\s+tam\s+tru\s+tai|tam\s+tru\s+tai)\s*[:\-.]?/;
+      const TEMP_STOP_RX = /(?:n[o0]i\s+o\s+hien\s+tai|cho\s+o\s+hien\s+nay|n[o0]i\s+thu[o0]ng\s+tru|dia\s+chi\s+thu[o0]ng\s+tru|ngay\s+bat\s+dau|ngay\s+het\s+han|thoi\s+han\s+tam\s+tru|co\s+gia\s+tri\s+den|ho\s+va\s+ten\s+chu\s+ho|ten\s+chu\s+ho|\bchu\s+ho\b|quan\s+he\s+voi\s+chu\s+ho|moi\s+quan\s+he|trang\s+thai\s*:|\b\d+\.\s+[a-z])/;
+      const KTX_HINT_RX = /(?:\bph[o0]ng\s+[a-z]\s*[0-9oils]{2,4}\b|ky\s+tuc\s+xa|dai\s+hoc\s+su\s+pham|351a|lac\s+long\s+quan)/;
+
+      for (let i = 0; i < asciiLines.length; i++) {
+        const aLine = asciiLines[i];
+        const m = TEMP_LABEL_RX.exec(aLine);
+        if (!m) continue;
+
+        const afterStart = m.index + m[0].length;
+        let inlineAfterOrig = origLines[i].substring(afterStart);
+        let inlineAfterAsc = aLine.substring(afterStart);
+        const sInline = inlineAfterAsc.search(TEMP_STOP_RX);
+        if (sInline > -1) {
+          inlineAfterOrig = inlineAfterOrig.substring(0, sInline);
+        }
+
+        const parts = [];
+        if (inlineAfterOrig.trim()) parts.push(inlineAfterOrig.trim());
+
+        let nonEmpty = 0;
+        for (let j = i + 1; j < origLines.length && nonEmpty < 6; j++) {
+          const oNext = origLines[j].trim();
+          const aNext = asciiLines[j].trim();
+          if (!oNext) continue;
+          nonEmpty++;
+          const sIdx = aNext.search(TEMP_STOP_RX);
+          if (sIdx === 0) break;
+          // Nếu dòng kế tiếp (j+1) là nhãn "Nơi ở hiện tại" (do ảnh 2 cột làm dòng đầu của Nơi ở hiện tại trôi lên trên nhãn), dừng ngay!
+          if (j + 1 < asciiLines.length && /(?:n[o0]i\s+o\s+hien\s+tai|cho\s+o\s+hien\s+nay)/.test(asciiLines[j + 1]) && !KTX_HINT_RX.test(aNext)) {
+            break;
+          }
+          if (sIdx > 0) {
+            const sub = oNext.substring(0, sIdx).trim();
+            if (sub) parts.push(sub);
+            break;
+          }
+          parts.push(oNext);
+        }
+
+        // Trường hợp ảnh 2 cột thô chưa tách tuyến tính làm dòng "Phòng A001 - Ký túc xá..." nằm ngay trên nhãn "Nơi tạm trú"
+        if (parts.join(' ').trim().length < 20 && i > 0) {
+          for (let k = i - 1; k >= Math.max(0, i - 2); k--) {
+            const oPrev = origLines[k].trim();
+            const aPrev = asciiLines[k].trim();
+            if (!oPrev) continue;
+            if (TEMP_STOP_RX.test(aPrev)) break;
+            if (KTX_HINT_RX.test(aPrev)) {
+              parts.unshift(oPrev);
+            } else {
+              break;
+            }
+          }
+        }
+
+        const cleaned = parts.join(' ')
+          .replace(/[\r\n]+/g, ' ')
+          .replace(/\s{2,}/g, ' ')
+          .replace(/^[^0-9A-Za-zÀ-ỹ]+/g, '')
+          .replace(/[^0-9A-Za-zÀ-ỹ)]+$/g, '')
+          .trim();
+
+        return { hasTempLabel: true, tempAddress: cleaned };
+      }
+
+      return { hasTempLabel: false, tempAddress: '' };
+    }
+
+    function checkImageHasValidTempResInfo_(rawText, tempSection, detectedRoom, detectedExpiry, permanentAddress) {
+      const normSrc = String(rawText || '').normalize('NFC');
+      const shadow = buildAsciiShadow1To1_(normSrc);
+      let tempAddr = String((tempSection && tempSection.tempAddress) || '').trim();
+      const hasTempLabel = Boolean(tempSection && tempSection.hasTempLabel);
+
+      // Loại trừ trường hợp dòng của "Nơi ở hiện tại" (trùng với Nơi thường trú ở quê) bị trôi sang mục Nơi tạm trú trống
+      if (tempAddr && permanentAddress) {
+        const tAsc = buildAsciiShadow1To1_(tempAddr.normalize('NFC')).replace(/[^a-z0-9]/g, '');
+        const pAsc = buildAsciiShadow1To1_(String(permanentAddress).normalize('NFC')).replace(/[^a-z0-9]/g, '');
+        if (tAsc.length >= 8 && pAsc.indexOf(tAsc.substring(0, Math.min(18, tAsc.length))) === 0 && !/(?:351a|laclongquan|kytucxa)/.test(tAsc)) {
+          tempAddr = '';
+        }
+      }
+
+      // 1. Nếu trên ảnh có nhãn "Nơi tạm trú" nhưng phần nội dung Nơi tạm trú ĐỂ TRỐNG và không có Ngày hết hạn tạm trú -> CHẮC CHẮN CHƯA CÓ TẠM TRÚ!
+      if (hasTempLabel && tempAddr.length < 5 && !detectedExpiry) {
+        return false;
+      }
+
+      // 2. Nếu có địa chỉ cụ thể ở mục Nơi tạm trú (>= 6 ký tự) hoặc có Ngày hết hạn tạm trú hợp lệ hoặc mã phòng tạm trú thực tế trên ảnh
+      if (tempAddr.length >= 6) return true;
+      if (detectedExpiry && /(?:tam\s+tru|cu\s+tru|ct08|gia\s+tri\s+den|het\s+han)/.test(shadow)) return true;
+      if (detectedRoom && !hasTempLabel && /(?:tam\s+tru|ky\s+tuc\s+xa|351a|lac\s+long\s+quan|ct08)/.test(shadow)) return true;
+      if (!hasTempLabel && /(?:ky\s+tuc\s+xa|351a|lac\s+long\s+quan)/.test(shadow) && /(?:tam\s+tru|ct08)/.test(shadow)) return true;
+
+      return false;
+    }
+
+    function parseClientResidenceOcrText(rawText, studentDob = '') {
       const text = String(rawText || '').replace(/\r/g, '\n');
-      if (!text.trim()) return { room: '', expiry: '', permanentAddress: '' };
+      if (!text.trim()) return { room: '', expiry: '', permanentAddress: '', tempAddress: '', hasTempResInfo: false };
+
+      const tempSec = extractTemporaryResidenceSectionFromText_(text);
+      const roomScope = tempSec.hasTempLabel ? tempSec.tempAddress : text;
+
       const fixDigits = (code) => {
         const clean = String(code || '').toUpperCase().replace(/\s+/g, '');
         if (!clean) return '';
         return clean.charAt(0) + clean.slice(1).replace(/O/g, '0').replace(/I/g, '1').replace(/L/g, '1').replace(/S/g, '5').replace(/B/g, '8');
       };
       let room = '';
-      const roomRx = /(?:phòng|phong|ph0ng|mã\s+phòng|p\.)\s*[:\-]?\s*([A-Z]\s*[0-9OILS]{2,4}[A-Z]?)/gi;
-      let mr;
-      while ((mr = roomRx.exec(text)) !== null) {
-        const cand = fixDigits(mr[1]);
-        if (/^[A-Z]\d{3,4}[A-Z]?$/.test(cand)) { room = cand; break; }
-      }
-      if (!room) {
-        const stMatch = text.match(/\b([A-HK-Z][0-9O]{3})\b/i);
-        if (stMatch) {
-          const cand2 = fixDigits(stMatch[1]);
-          if (/^[A-HK-Z]\d{3}$/.test(cand2)) room = cand2;
+      if (roomScope) {
+        const roomRx = /(?:phòng|phong|ph0ng|mã\s+phòng|p\.)\s*[:\-]?\s*([A-Z]\s*[0-9OILS]{2,4}[A-Z]?)/gi;
+        let mr;
+        while ((mr = roomRx.exec(roomScope)) !== null) {
+          const cand = fixDigits(mr[1]);
+          if (/^[A-Z]\d{3,4}[A-Z]?$/.test(cand)) { room = cand; break; }
+        }
+        if (!room) {
+          const stMatch = roomScope.match(/\b([A-HK-Z][0-9O]{3})\b/i);
+          if (stMatch) {
+            const cand2 = fixDigits(stMatch[1]);
+            if (/^[A-HK-Z]\d{3}$/.test(cand2)) room = cand2;
+          }
         }
       }
 
@@ -5262,7 +5466,15 @@
         }
       }
       const permanentAddress = extractClientPermanentAddress(text);
-      return { room: room || fallbackRoom || '', expiry, permanentAddress };
+      const hasTempResInfo = checkImageHasValidTempResInfo_(text, tempSec, room, expiry, permanentAddress);
+      // TUYỆT ĐỐI KHÔNG tự điền fallbackRoom (VD: A001) khi ảnh không ghi mã phòng!
+      return {
+        room: hasTempResInfo ? room : '',
+        expiry: hasTempResInfo ? expiry : '',
+        permanentAddress,
+        tempAddress: tempSec.tempAddress || '',
+        hasTempResInfo
+      };
     }
 
     async function runClientVietnameseOcr(dataUrl) {
@@ -5317,21 +5529,29 @@
 
       try {
         let clientOcrText = '';
-        let clientParsed = { room: '', expiry: '', permanentAddress: '' };
+        let clientParsed = { room: '', expiry: '', permanentAddress: '', hasTempResInfo: false };
         if (choice === 'DA_CO') {
           let cached = STATE._cachedOcrResult;
           if (!cached && STATE._pendingOcrPromise) {
-            showLoading('Đang hoàn tất bước đọc AI...');
+            showLoading('Đang kiểm tra thông tin tạm trú trên ảnh...');
             cached = await STATE._pendingOcrPromise;
           }
           if (!cached) {
             const rawTxt = await runClientVietnameseOcr(STATE.stuResImageBase64);
-            const stuRoom = (STATE.studentProfile && STATE.studentProfile.Room) || '';
             const stuDob = (STATE.studentProfile && STATE.studentProfile.Dob) || '';
-            cached = { text: rawTxt, parsed: parseClientResidenceOcrText(rawTxt, stuRoom, stuDob) };
+            cached = { text: rawTxt, parsed: parseClientResidenceOcrText(rawTxt, stuDob) };
+            STATE._cachedOcrResult = cached;
           }
           clientOcrText = cached.text || '';
           clientParsed = cached.parsed || clientParsed;
+
+          // Nếu AI đọc được ảnh nhưng mục Nơi tạm trú ĐỂ TRỐNG -> Báo lỗi ngay và yêu cầu chọn "Chưa có thông tin tạm trú"!
+          if (clientOcrText.trim() && !clientParsed.hasTempResInfo) {
+            hideLoading();
+            renderLiveAiPreviewBox(clientParsed);
+            toast('Không có thông tin tạm trú! Bạn vui lòng chọn mục "Chưa có thông tin tạm trú".', 'error');
+            return;
+          }
         }
 
         showLoading('Đang lưu nhanh kết quả & đồng bộ hồ sơ...');

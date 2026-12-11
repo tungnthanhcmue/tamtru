@@ -444,10 +444,16 @@
                       <label class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider">
                         2. Tải ảnh chụp thông tin tạm trú (VNeID / Giấy CT08) *
                       </label>
-                      <button type="button" id="btnDemoSampleVneid" onclick="useSampleVneidProofImage()"
-                        class="hidden px-3 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-[11px] font-bold transition">
-                        Dùng ảnh mẫu VNeID 2 cột (Tây Ninh • Phòng A001 • 30-07-2027)
-                      </button>
+                      <div id="demoSampleVneidGroup" class="hidden flex flex-wrap items-center gap-1.5">
+                        <button type="button" id="btnDemoSampleVneid" onclick="useSampleVneidProofImage()"
+                          class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-[11px] font-bold transition">
+                          Mẫu VNeID có tạm trú (A001)
+                        </button>
+                        <button type="button" id="btnDemoEmptyVneid" onclick="useSampleEmptyVneidImage()"
+                          class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 text-[11px] font-bold transition">
+                          Mẫu VNeID trống tạm trú (Test báo lỗi)
+                        </button>
+                      </div>
                     </div>
 
                     <label for="stuResImageInput"
