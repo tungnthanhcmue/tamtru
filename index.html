@@ -550,7 +550,7 @@
                 <button type="button" id="btnBatchDeleteReg" onclick="batchDeleteSelectedRegsUI()" class="hidden px-3.5 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl transition shadow-sm">
                   Xóa mục chưa ký
                 </button>
-                <button type="button" onclick="loadRegistrations()" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl">
+                <button type="button" onclick="loadRegistrations(true)" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl">
                   Tải lại
                 </button>
               </div>
@@ -2036,25 +2036,32 @@
           <p id="resModalAiRawText" class="text-slate-700 leading-relaxed break-words"></p>
         </div>
 
-        <div id="resModalEditSection" class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+        <div id="resModalEditSection" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
           <div>
             <label class="block text-xs font-bold text-slate-600 mb-1">Tình trạng tạm trú</label>
-            <select id="resModalHasTemp" class="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white text-sm font-semibold">
+            <select id="resModalHasTemp" class="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white text-sm font-semibold focus:ring-2 focus:ring-blue-500 outline-none">
               <option value="DA_CO">Đã có thông tin tạm trú</option>
               <option value="CHUA_CO">Chưa có thông tin tạm trú</option>
             </select>
           </div>
           <div>
-            <label class="block text-xs font-bold text-slate-600 mb-1">Phòng tạm trú (VD: A001)</label>
-            <input id="resModalRoom" type="text" placeholder="VD: A001" class="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono font-bold uppercase" />
+            <label class="block text-xs font-bold text-slate-600 mb-1">Phòng KTX hiện tại</label>
+            <input id="resModalCurrentRoom" type="text" placeholder="VD: A001" class="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono font-bold uppercase focus:ring-2 focus:ring-blue-500 outline-none" />
+          </div>
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label class="block text-xs font-bold text-blue-800">Phòng tạm trú (AI đọc)</label>
+              <button type="button" onclick="syncResModalRoomToKtx()" class="text-[10.5px] font-bold text-blue-700 hover:underline" title="Gán Phòng KTX bằng Phòng tạm trú">= Phòng KTX</button>
+            </div>
+            <input id="resModalRoom" type="text" placeholder="VD: A001" class="w-full px-3 py-2 border border-blue-300 bg-blue-50/40 rounded-xl font-mono font-bold uppercase focus:ring-2 focus:ring-blue-500 outline-none" />
           </div>
           <div>
             <label class="block text-xs font-bold text-slate-600 mb-1">Ngày hết hạn (dd/mm/yyyy)</label>
-            <input id="resModalExpiry" type="text" placeholder="VD: 30/06/2027" class="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono" />
+            <input id="resModalExpiry" type="text" placeholder="VD: 30/07/2027" class="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono focus:ring-2 focus:ring-blue-500 outline-none" />
           </div>
-          <div class="sm:col-span-3">
-            <label class="block text-xs font-bold text-slate-600 mb-1">Địa chỉ thường trú của sinh viên (AI đọc &amp; lưu lại)</label>
-            <input id="resModalPermanentAddress" type="text" placeholder="VD: Ấp Bình Phú, Xã Bình Tịnh, Huyện Tân Trụ, Tỉnh Long An" class="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-sm" />
+          <div class="sm:col-span-2 lg:col-span-4">
+            <label class="block text-xs font-bold text-blue-800 mb-1">Nơi thường trú / Địa chỉ thường trú của sinh viên (Cho phép sửa sau khi AI đọc)</label>
+            <input id="resModalPermanentAddress" type="text" placeholder="VD: TỔ 07, ẤP TÂN THÀNH, Xã Tân Tập, Tỉnh Tây Ninh" class="w-full px-3.5 py-2 border border-blue-300 bg-blue-50/30 rounded-xl text-sm font-medium focus:ring-2 focus:ring-blue-500 outline-none" />
           </div>
         </div>
 

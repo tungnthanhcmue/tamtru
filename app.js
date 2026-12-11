@@ -48,8 +48,41 @@
       stuResImageBase64: '',
       studentResidenceReport: null,
       adminResidenceItems: [],
-      residenceFolderUrl: ''
+      residenceFolderUrl: '',
+      allRegistrations: [],
+      headChanges: [],
+      logs: [],
+      securityStatus: null,
+      _loaded: {},
+      _cacheTs: {},
+      _inflight: {},
+      _prewarmTimer: null
     };
+
+    const CACHE_TTL_MS = 180000; // Dữ liệu trên RAM giữ tươi 3 phút, chuyển tab 0ms tức thì & tự làm mới ngầm
+
+    function markCacheFresh(key) {
+      STATE._loaded[key] = true;
+      STATE._cacheTs[key] = Date.now();
+    }
+
+    function invalidateCache(...keys) {
+      keys.forEach(k => { STATE._cacheTs[k] = 0; });
+    }
+
+    function resetAllClientCaches() {
+      STATE._loaded = {};
+      STATE._cacheTs = {};
+      STATE._inflight = {};
+      if (STATE._prewarmTimer) {
+        clearTimeout(STATE._prewarmTimer);
+        STATE._prewarmTimer = null;
+      }
+    }
+
+    function isCacheFresh(key) {
+      return Boolean(STATE._loaded[key] && STATE._cacheTs[key] && (Date.now() - STATE._cacheTs[key] < CACHE_TTL_MS));
+    }
 
     const STATUS_META = {
       CHO_KY: { label: 'Chờ sinh viên ký', cls: 'bg-slate-100 text-slate-700 border border-slate-200' },
@@ -461,22 +494,43 @@
               const p = args[1] || {};
               const stu = DEMO_DB.students.find(s => s.StudentId === p.studentId);
               if (!stu) return resolve({ ok: false, message: 'Không tìm thấy sinh viên.' });
+              if (p.currentRoom !== undefined && String(p.currentRoom || '').trim()) {
+                stu.Room = String(p.currentRoom).trim().toUpperCase();
+                if (!DEMO_DB.roomList.some(r => r.RoomCode === stu.Room)) {
+                  DEMO_DB.roomList.push({ RoomCode: stu.Room, Area: 'Dãy ' + extractClientRoomBlock(stu.Room), Note: '' });
+                }
+              }
               let rep = DEMO_DB.residenceReports.find(r => r.StudentId === stu.StudentId);
               if (!rep) {
                 rep = { ReportId: 'TT_' + Date.now(), StudentId: stu.StudentId, Mssv: stu.Mssv, FullName: stu.FullName, Cccd: stu.Cccd, Email: stu.Email, CurrentRoom: stu.Room, RemindCount: 0, LastRemindAt: '' };
                 DEMO_DB.residenceReports.push(rep);
               }
+              rep.CurrentRoom = stu.Room;
               rep.HasTempRes = p.hasTempRes || 'DA_CO';
               rep.DetectedRoom = String(p.detectedRoom || '').toUpperCase();
               rep.DetectedExpiry = p.detectedExpiry || '';
-              rep.PermanentAddress = String(p.permanentAddress || '').trim();
+              rep.PermanentAddress = cleanPermanentAddressResult_(p.permanentAddress || '');
               rep.UpdatedAt = demoNow();
               if (p.syncToStudent !== false) {
                 const eSt = computeClientExpiryState(rep.HasTempRes, rep.DetectedExpiry);
                 stu.TempResStatus = (rep.HasTempRes === 'DA_CO' && eSt !== 'HET_HAN') ? 'Đăng ký tạm trú thành công trước đó' : '';
                 stu.TempResExpiry = rep.HasTempRes === 'DA_CO' ? rep.DetectedExpiry : '';
               }
-              return resolve({ ok: true, message: 'Đã cập nhật tình hình tạm trú của ' + stu.FullName + ' & đồng bộ Data SV.' });
+              return resolve({
+                ok: true,
+                updated: {
+                  StudentId: stu.StudentId,
+                  CurrentRoom: stu.Room,
+                  HasTempRes: rep.HasTempRes,
+                  DetectedRoom: rep.DetectedRoom,
+                  DetectedExpiry: rep.DetectedExpiry,
+                  PermanentAddress: rep.PermanentAddress,
+                  DataSvTempStatus: stu.TempResStatus || '',
+                  DataSvTempExpiry: stu.TempResExpiry || '',
+                  UpdatedAt: rep.UpdatedAt
+                },
+                message: 'Đã lưu cập nhật phòng & nơi thường trú của ' + stu.FullName + ' (đã đồng bộ sang Data Sinh viên).'
+              });
             }
             if (fnName === 'apiAdminResetResidenceReport') {
               const p = args[1] || {};
@@ -721,12 +775,37 @@
                 message: 'Đã xoay vòng khóa ký phiên HMAC (v' + DEMO_DB.keyVersion + ') và thu hồi toàn bộ phiên cũ!'
               });
             }
+            if (fnName === 'apiBatchRpc') {
+              const callList = Array.isArray(args[0]) ? args[0] : [];
+              Promise.all(callList.map(c => demoRunGAS(c.action, ...(Array.isArray(c.args) ? c.args : []))))
+                .then(results => resolve({ ok: true, results }))
+                .catch(err => reject(err));
+              return;
+            }
             return resolve({ ok: true, message: 'Thao tác hoàn tất (Chế độ Xem trước).' });
           } catch (e) {
             reject(e);
           }
-        }, 180);
+        }, 45);
       });
+    }
+
+    /**
+     * Thực thi gộp nhiều API đọc dữ liệu vào 1 HTTP Request duy nhất (tự fallback song song nếu backend cũ chưa re-deploy).
+     */
+    async function runBatchGAS(calls) {
+      if (!Array.isArray(calls) || calls.length === 0) return [];
+      if (calls.length === 1) {
+        const single = await runGAS(calls[0].action, ...(calls[0].args || []));
+        return [single];
+      }
+      try {
+        const batchRes = await runGAS('apiBatchRpc', calls);
+        if (batchRes && batchRes.ok && Array.isArray(batchRes.results)) {
+          return batchRes.results;
+        }
+      } catch (e) {}
+      return Promise.all(calls.map(c => runGAS(c.action, ...(c.args || []))));
     }
 
     // =========================================================================
@@ -1173,6 +1252,7 @@
       stopOtpTimers();
       try { await runGAS('apiLogout', STATE.token); } catch (e) {}
       safeRemoveStorage('ktx_ct01_token');
+      resetAllClientCaches();
       STATE.token = '';
       STATE.user = null;
       document.getElementById('appView').classList.add('hidden');
@@ -1307,11 +1387,161 @@
         if (isStudent && requestedUrlTab === 'residence-status') {
           switchStudentSubView('RESIDENCE');
         }
+        if (isAdminOrStaff) {
+          scheduleAdminPrewarm();
+        }
       }
       startAutoRefreshTimer();
     }
 
-    function switchTab(tabId) {
+    const TAB_DATASETS_MAP = {
+      'review': ['roomList', 'batches', 'allRegistrations'],
+      'residence-status': ['roomList', 'adminResidenceOverview'],
+      'batches': ['roomList', 'students', 'rooms', 'batches'],
+      'extend': ['roomList', 'students', 'rooms', 'batches'],
+      'delete-temp': ['roomList', 'students', 'rooms', 'batches'],
+      'rooms': ['roomList', 'students', 'rooms'],
+      'change-head': ['roomList', 'students', 'rooms', 'headChanges'],
+      'students': ['roomList', 'students'],
+      'users': ['users'],
+      'config': ['securityStatus', 'config', 'logs']
+    };
+
+    const DATASET_RPC_SPEC = {
+      roomList: () => ({ action: 'apiGetRoomList', args: [STATE.token] }),
+      students: () => ({ action: 'apiGetStudents', args: [STATE.token] }),
+      rooms: () => ({ action: 'apiGetRooms', args: [STATE.token] }),
+      batches: () => ({ action: 'apiGetBatches', args: [STATE.token] }),
+      allRegistrations: () => ({ action: 'apiGetRegistrations', args: [STATE.token, { batchId: 'ALL', status: 'ALL', room: 'ALL' }] }),
+      adminResidenceOverview: () => ({ action: 'apiGetAdminResidenceOverview', args: [STATE.token] }),
+      headChanges: () => ({ action: 'apiGetHeadChanges', args: [STATE.token] }),
+      users: () => ({ action: 'apiGetUsers', args: [STATE.token] }),
+      config: () => ({ action: 'apiGetConfig', args: [STATE.token] }),
+      securityStatus: () => ({ action: 'apiGetSecurityStatus', args: [STATE.token] }),
+      logs: () => ({ action: 'apiGetLogs', args: [STATE.token] })
+    };
+
+    function applyDatasetPayload(key, res) {
+      if (!res || res.ok === false) return;
+      if (key === 'roomList') {
+        STATE.roomList = res.roomList || [];
+        markCacheFresh('roomList');
+        populateAllRoomDropdowns();
+        renderRoomCatalogChips();
+        renderRoomBatchPicker();
+      } else if (key === 'students') {
+        STATE.students = res.students || [];
+        STATE.registeredKeys = res.registeredKeys || { ids: {}, cccds: {}, mssvs: {} };
+        markCacheFresh('students');
+        const badge = document.getElementById('stuTotalBadge');
+        if (badge) badge.textContent = STATE.students.length + ' sinh viên';
+      } else if (key === 'rooms') {
+        STATE.rooms = res.rooms || [];
+        markCacheFresh('rooms');
+        const badge = document.getElementById('roomTotalBadge');
+        if (badge) badge.textContent = STATE.rooms.length + ' phòng';
+      } else if (key === 'batches') {
+        STATE.batches = res.batches || [];
+        markCacheFresh('batches');
+        syncFilterRegBatchSelect();
+      } else if (key === 'allRegistrations') {
+        STATE.allRegistrations = res.registrations || [];
+        markCacheFresh('allRegistrations');
+      } else if (key === 'adminResidenceOverview') {
+        applyAdminResidenceOverviewResponse(res);
+        markCacheFresh('adminResidenceOverview');
+      } else if (key === 'headChanges') {
+        STATE.headChanges = res.items || [];
+        markCacheFresh('headChanges');
+      } else if (key === 'users') {
+        STATE.users = res.users || [];
+        markCacheFresh('users');
+      } else if (key === 'config') {
+        applyLoadedConfigToForm(res.config || {});
+        markCacheFresh('config');
+      } else if (key === 'securityStatus') {
+        if (res.security) {
+          STATE.securityStatus = res.security;
+          renderSecurityAuditCards(res.security);
+          markCacheFresh('securityStatus');
+        }
+      } else if (key === 'logs') {
+        STATE.logs = res.logs || [];
+        markCacheFresh('logs');
+      }
+    }
+
+    function renderActiveTabFromCache(tabId) {
+      if (tabId === 'review') {
+        populateAllRoomDropdowns();
+        syncFilterRegBatchSelect();
+        applyLocalRegistrationsFilterAndRender();
+      } else if (tabId === 'residence-status') {
+        populateResBlockAndRoomDropdowns();
+        renderAdminResidenceStats();
+        renderAdminResidenceTable();
+      } else if (tabId === 'batches') {
+        populateAllRoomDropdowns();
+        renderBatchesList();
+        renderSingleStudentSelect();
+        renderMultiStudentPicker();
+        renderRoomBatchPicker();
+      } else if (tabId === 'extend') {
+        renderExtendStudentPicker();
+        renderExtendRoomPicker();
+        renderExtendBatchesList();
+      } else if (tabId === 'delete-temp') {
+        renderDeleteTempStudentPicker();
+        renderDeleteTempRoomPicker();
+        renderDeleteTempBatchesList();
+      } else if (tabId === 'rooms') {
+        populateAllRoomDropdowns();
+        renderRoomCatalogChips();
+        renderRoomsTable();
+      } else if (tabId === 'change-head') {
+        populateAllRoomDropdowns();
+        renderHeadChangesList(STATE.headChanges || []);
+      } else if (tabId === 'students') {
+        populateAllRoomDropdowns();
+        renderStudentsTable();
+      } else if (tabId === 'users') {
+        renderUsersTable();
+      } else if (tabId === 'config') {
+        if (STATE.securityStatus) renderSecurityAuditCards(STATE.securityStatus);
+        renderLogsTable(STATE.logs || []);
+      }
+    }
+
+    async function fetchDatasetsBatch(keys, showSpin = false, spinMsg = 'Đang tải dữ liệu...') {
+      const validKeys = keys.filter(k => DATASET_RPC_SPEC[k]);
+      if (validKeys.length === 0) return;
+      try {
+        if (showSpin) showLoading(spinMsg);
+        const calls = validKeys.map(k => DATASET_RPC_SPEC[k]());
+        const results = await runBatchGAS(calls);
+        validKeys.forEach((k, idx) => applyDatasetPayload(k, results[idx]));
+      } catch (err) {
+        if (showSpin) toast(err.message, 'error');
+      } finally {
+        if (showSpin) hideLoading();
+      }
+    }
+
+    function scheduleAdminPrewarm() {
+      if (STATE._prewarmTimer) clearTimeout(STATE._prewarmTimer);
+      STATE._prewarmTimer = setTimeout(async () => {
+        if (!STATE.token || !STATE.user || STATE.user.role === 'STUDENT') return;
+        const coreKeys = ['roomList', 'batches', 'allRegistrations', 'adminResidenceOverview', 'students', 'rooms'];
+        const missing = coreKeys.filter(k => !STATE._loaded[k]);
+        if (missing.length > 0) {
+          await fetchDatasetsBatch(missing, false);
+          renderActiveTabFromCache(STATE.activeTabId);
+        }
+        refreshDataSvSyncStatusUI();
+      }, 280);
+    }
+
+    async function switchTab(tabId) {
       STATE.activeTabId = tabId;
       toggleMobileSidebar(false);
       document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
@@ -1321,30 +1551,44 @@
       if (panel) panel.classList.remove('hidden');
       if (btn) btn.classList.add('active');
 
-      if (tabId === 'student-portal') loadStudentPortal();
-      if (tabId === 'residence-status') { loadRoomList(); loadAdminResidenceOverview(); }
-      if (tabId === 'review') { loadRoomList(); loadBatches().then(loadRegistrations); }
-      if (tabId === 'batches') { loadRoomList(); loadStudents(); loadRooms(); loadBatches(); }
-      if (tabId === 'extend') { loadRoomList(); loadStudents().then(() => { renderExtendStudentPicker(); renderExtendRoomPicker(); }); loadRooms(); loadBatches().then(renderExtendBatchesList); }
-      if (tabId === 'delete-temp') { loadRoomList(); loadStudents().then(() => { renderDeleteTempStudentPicker(); renderDeleteTempRoomPicker(); }); loadRooms(); loadBatches().then(renderDeleteTempBatchesList); }
-      if (tabId === 'rooms') { loadRoomList(); loadStudents(); loadRooms(); }
-      if (tabId === 'change-head') { loadRoomList(); loadStudents(); loadRooms(); loadHeadChanges(); }
-      if (tabId === 'students') { loadRoomList(); loadStudents(); }
-      if (tabId === 'users') loadUsers();
-      if (tabId === 'config') { loadSecurityStatus(); loadConfig(); loadLogs(); }
+      if (tabId === 'student-portal') {
+        if (STATE.studentProfile && isCacheFresh('studentPortal')) {
+          return;
+        }
+        await loadStudentPortal();
+        return;
+      }
+
+      const needed = TAB_DATASETS_MAP[tabId] || [];
+      const missing = needed.filter(k => !STATE._loaded[k]);
+      const stale = needed.filter(k => STATE._loaded[k] && !isCacheFresh(k));
+
+      if (missing.length === 0) {
+        // 0ms Instant Render từ bộ nhớ RAM (không quay loading!)
+        renderActiveTabFromCache(tabId);
+        if (stale.length > 0) {
+          // Làm mới ngầm Stale-While-Revalidate không chặn thao tác
+          fetchDatasetsBatch(stale, false).then(() => {
+            if (STATE.activeTabId === tabId) renderActiveTabFromCache(tabId);
+          });
+        }
+        return;
+      }
+
+      // Lần đầu tiên chưa có trong RAM: gom tất cả bảng cần thiết vào 1 HTTP Request duy nhất!
+      await fetchDatasetsBatch(missing, true, 'Đang đồng bộ nhanh dữ liệu...');
+      if (STATE.activeTabId === tabId) {
+        renderActiveTabFromCache(tabId);
+      }
     }
 
     // =========================================================================
     // TRUNG TÂM BẢO MẬT TRANG TÍNH 100% (ADMIN)
     // =========================================================================
-    async function loadSecurityStatus() {
-      try {
-        const res = await runGAS('apiGetSecurityStatus', STATE.token);
-        if (!res || !res.ok || !res.security) return;
-        const sec = res.security;
-        const box = document.getElementById('securityAuditCards');
-        if (!box) return;
-        box.innerHTML = `
+    function renderSecurityAuditCards(sec) {
+      const box = document.getElementById('securityAuditCards');
+      if (!box || !sec) return;
+      box.innerHTML = `
           <div class="bg-white/10 border border-white/15 rounded-xl p-3.5">
             <div class="text-[11px] text-blue-200">Quyền truy cập File Sheet</div>
             <div class="text-sm font-extrabold ${sec.isPrivateSpreadsheet ? 'text-emerald-300' : 'text-amber-300'} mt-1">
@@ -1370,6 +1614,15 @@
             <div class="text-[11px] text-slate-300 mt-0.5">Chặn =IMPORTRANGE / công thức độc</div>
           </div>
         `;
+    }
+
+    async function loadSecurityStatus() {
+      try {
+        const res = await runGAS('apiGetSecurityStatus', STATE.token);
+        if (!res || !res.ok || !res.security) return;
+        STATE.securityStatus = res.security;
+        markCacheFresh('securityStatus');
+        renderSecurityAuditCards(res.security);
       } catch (e) {}
     }
 
@@ -1449,6 +1702,7 @@
     }
 
     function renderStudentPortalData(res) {
+      markCacheFresh('studentPortal');
       if (!res || !res.student) return;
       const s = res.student;
       STATE.config = res.config || STATE.config;
@@ -1811,8 +2065,12 @@
       try {
         showLoading('Đang xóa hàng loạt hồ sơ chưa ký...');
         const res = await runGAS('apiBatchDeleteRegistrations', STATE.token, ids);
+        const delSet = new Set(ids);
+        STATE.allRegistrations = (STATE.allRegistrations || []).filter(r => !(delSet.has(r.RegId) && isRegUnsignedClient(r)));
+        recomputeBatchStatsFromLocalRegs();
+        applyLocalRegistrationsFilterAndRender();
+        renderBatchesList();
         toast(res.message);
-        loadRegistrations();
         loadStudents();
       } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
     }
@@ -1930,17 +2188,62 @@
     // =========================================================================
     // KIỂM TRA & TÍCH ĐỦ HỒ SƠ
     // =========================================================================
-    async function loadRegistrations() {
+    function applyLocalRegistrationsFilterAndRender() {
+      const batchId = document.getElementById('filterRegBatch')?.value || 'ALL';
+      const status = document.getElementById('filterRegStatus')?.value || 'ALL';
+      const room = document.getElementById('filterRegRoom')?.value || 'ALL';
+      let baseList = STATE.allRegistrations || [];
+      if (batchId && batchId !== 'ALL') baseList = baseList.filter(r => r.BatchId === batchId);
+      if (room && room !== 'ALL') baseList = baseList.filter(r => (r.Room || '').toUpperCase() === room.toUpperCase());
+
+      // Thống kê luôn hiển thị đầy đủ trên phạm vi Đợt / Phòng đang chọn để bấm chuyển thẻ nhanh 0ms
+      STATE._reviewScopeRegs = baseList;
+      if (!status || status === 'ALL') {
+        STATE.registrations = baseList;
+      } else if (status === 'CHUA_KY') {
+        STATE.registrations = baseList.filter(r => isRegUnsignedClient(r));
+      } else {
+        STATE.registrations = baseList.filter(r => r.Status === status);
+      }
+      renderReviewStats();
+      renderRegistrationsTable();
+    }
+
+    function recomputeBatchStatsFromLocalRegs() {
+      if (!Array.isArray(STATE.batches) || !STATE._loaded.allRegistrations) return;
+      STATE.batches = STATE.batches.map(b => {
+        const regs = (STATE.allRegistrations || []).filter(r => r.BatchId === b.BatchId);
+        return {
+          ...b,
+          TotalStudents: regs.length,
+          Stats: {
+            total: regs.length,
+            choKy: regs.filter(r => r.Status === 'CHO_KY').length,
+            daGui: regs.filter(r => r.Status === 'DA_GUI').length,
+            thuHoi: regs.filter(r => r.Status === 'THU_HOI').length,
+            boSung: regs.filter(r => r.Status === 'YEU_CAU_BO_SUNG').length,
+            duHoSo: regs.filter(r => r.Status === 'DU_HO_SO').length
+          }
+        };
+      });
+      syncFilterRegBatchSelect();
+    }
+
+    async function loadRegistrations(force = false) {
+      if (!force && STATE._loaded.allRegistrations) {
+        applyLocalRegistrationsFilterAndRender();
+        return;
+      }
       try {
         showLoading('Đang tải danh sách hồ sơ...');
         const res = await runGAS('apiGetRegistrations', STATE.token, {
-          batchId: document.getElementById('filterRegBatch').value,
-          status: document.getElementById('filterRegStatus').value,
-          room: document.getElementById('filterRegRoom').value
+          batchId: 'ALL',
+          status: 'ALL',
+          room: 'ALL'
         });
-        STATE.registrations = res.registrations || [];
-        renderReviewStats();
-        renderRegistrationsTable();
+        STATE.allRegistrations = res.registrations || [];
+        markCacheFresh('allRegistrations');
+        applyLocalRegistrationsFilterAndRender();
       } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
     }
 
@@ -1952,7 +2255,7 @@
     }
 
     function renderReviewStats() {
-      const l = STATE.registrations;
+      const l = STATE._reviewScopeRegs || STATE.registrations || [];
       const curSt = document.getElementById('filterRegStatus')?.value || 'ALL';
       const cards = [
         { label: 'Tổng hồ sơ', val: l.length, st: 'ALL', accent: 'text-slate-900', bar: 'bg-slate-800' },
@@ -2063,9 +2366,18 @@
       const room = document.getElementById('filterRegRoom').value;
       const q = document.getElementById('filterRegSearch').value.trim().toLowerCase();
       try {
-        showLoading('Đang trích xuất danh sách hồ sơ sinh viên chưa ký...');
-        const res = await runGAS('apiGetRegistrations', STATE.token, { batchId, status: 'CHUA_KY', room });
-        const raw = res.registrations || [];
+        let raw = [];
+        if (STATE._loaded.allRegistrations) {
+          raw = (STATE.allRegistrations || []).filter(r =>
+            (batchId === 'ALL' || r.BatchId === batchId) &&
+            (room === 'ALL' || (r.Room || '').toUpperCase() === room.toUpperCase()) &&
+            isRegUnsignedClient(r)
+          );
+        } else {
+          showLoading('Đang trích xuất danh sách hồ sơ sinh viên chưa ký...');
+          const res = await runGAS('apiGetRegistrations', STATE.token, { batchId, status: 'CHUA_KY', room });
+          raw = res.registrations || [];
+        }
         const filtered = raw.filter(r =>
           !q || r.FullName.toLowerCase().includes(q) || (r.Mssv || '').toLowerCase().includes(q) || r.Cccd.includes(q) || (r.Room || '').toLowerCase().includes(q)
         );
@@ -2155,11 +2467,15 @@
       try {
         showLoading('Đang duyệt hồ sơ...');
         const res = await runGAS('apiVerifyRegistration', STATE.token, { regId, decision, staffNote: '' });
-        toast(res.message); loadRegistrations();
+        const hit = (STATE.allRegistrations || []).find(x => x.RegId === regId);
+        if (hit) hit.Status = decision;
+        recomputeBatchStatsFromLocalRegs();
+        applyLocalRegistrationsFilterAndRender();
+        toast(res.message);
       } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
     }
     function openReturnModal(regId) {
-      const r = STATE.registrations.find(x => x.RegId === regId); if (!r) return;
+      const r = (STATE.allRegistrations || STATE.registrations).find(x => x.RegId === regId); if (!r) return;
       document.getElementById('returnRegId').value = regId;
       document.getElementById('returnStudentInfo').innerHTML = `<b>Sinh viên:</b> ${esc(r.FullName)} (${esc(r.Mssv || r.Cccd)}) — <b>Phòng:</b> ${esc(r.Room || '-')}`;
       document.getElementById('returnReasonInput').value = r.StaffNote || '';
@@ -2173,7 +2489,12 @@
       try {
         showLoading('Đang trả hồ sơ...');
         const res = await runGAS('apiVerifyRegistration', STATE.token, { regId, decision: 'YEU_CAU_BO_SUNG', staffNote });
-        toast(res.message); closeModal('returnModal'); loadRegistrations();
+        const hit = (STATE.allRegistrations || []).find(x => x.RegId === regId);
+        if (hit) { hit.Status = 'YEU_CAU_BO_SUNG'; hit.StaffNote = staffNote; }
+        recomputeBatchStatsFromLocalRegs();
+        closeModal('returnModal');
+        applyLocalRegistrationsFilterAndRender();
+        toast(res.message);
       } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
     }
 
@@ -2216,9 +2537,11 @@
       try {
         showLoading('Đang xóa hồ sơ...');
         const res = await runGAS('apiDeleteRegistration', STATE.token, regId);
+        STATE.allRegistrations = (STATE.allRegistrations || []).filter(r => r.RegId !== regId);
+        recomputeBatchStatsFromLocalRegs();
+        applyLocalRegistrationsFilterAndRender();
+        renderBatchesList();
         toast(res.message);
-        loadBatches();
-        loadRegistrations();
       } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
     }
 
@@ -2230,7 +2553,11 @@
       try {
         showLoading('Đang tích đủ hồ sơ hàng loạt...');
         const res = await runGAS('apiBatchVerifyRegistrations', STATE.token, ids, decision, '');
-        toast(res.message); loadRegistrations();
+        const idSet = new Set(ids);
+        (STATE.allRegistrations || []).forEach(r => { if (idSet.has(r.RegId)) r.Status = decision; });
+        recomputeBatchStatsFromLocalRegs();
+        applyLocalRegistrationsFilterAndRender();
+        toast(res.message);
       } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
     }
 
@@ -2711,15 +3038,26 @@
       } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
     }
 
-    async function loadBatches() {
+    function syncFilterRegBatchSelect() {
+      const sel = document.getElementById('filterRegBatch');
+      if (!sel) return;
+      const cur = sel.value;
+      sel.innerHTML = `<option value="ALL">Tất cả đợt hồ sơ</option>` +
+        (STATE.batches || []).map(b => `<option value="${b.BatchId}">${esc(b.BatchName)} (${(b.Stats && b.Stats.total) || b.TotalStudents || 0} SV)</option>`).join('');
+      if (cur && Array.from(sel.options).some(o => o.value === cur)) sel.value = cur;
+    }
+
+    async function loadBatches(force = true) {
+      if (!force && STATE._loaded.batches) {
+        syncFilterRegBatchSelect();
+        renderBatchesList();
+        return;
+      }
       try {
         const res = await runGAS('apiGetBatches', STATE.token);
         STATE.batches = res.batches || [];
-        const sel = document.getElementById('filterRegBatch');
-        const cur = sel.value;
-        sel.innerHTML = `<option value="ALL">Tất cả đợt hồ sơ</option>` +
-          STATE.batches.map(b => `<option value="${b.BatchId}">${esc(b.BatchName)} (${b.Stats.total} SV)</option>`).join('');
-        if (cur) sel.value = cur;
+        markCacheFresh('batches');
+        syncFilterRegBatchSelect();
         renderBatchesList();
       } catch (err) { toast(err.message, 'error'); }
     }
@@ -2780,17 +3118,24 @@
     async function deleteBatch(batchId) {
       const ok = await uiConfirm('Xác nhận xóa đợt hồ sơ này cùng các bản ghi liên quan?', 'Xóa đợt hồ sơ', 'Xóa đợt', true);
       if (!ok) return;
-      try { showLoading('Đang xóa...'); const res = await runGAS('apiDeleteBatch', STATE.token, batchId); toast(res.message); loadBatches(); loadStudents(); }
+      try { showLoading('Đang xóa...'); const res = await runGAS('apiDeleteBatch', STATE.token, batchId); invalidateCache('allRegistrations'); toast(res.message); loadBatches(true); loadStudents(true); }
       catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
     }
 
     // =========================================================================
     // DANH MỤC PHÒNG Ở & CHỦ HỘ TẠM TRÚ
     // =========================================================================
-    async function loadRoomList() {
+    async function loadRoomList(force = true) {
+      if (!force && STATE._loaded.roomList) {
+        populateAllRoomDropdowns();
+        renderRoomCatalogChips();
+        renderRoomBatchPicker();
+        return;
+      }
       try {
         const res = await runGAS('apiGetRoomList', STATE.token);
         STATE.roomList = res.roomList || [];
+        markCacheFresh('roomList');
         populateAllRoomDropdowns();
         renderRoomCatalogChips();
         renderRoomBatchPicker();
@@ -2890,10 +3235,17 @@
       } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
     }
 
-    async function loadRooms() {
+    async function loadRooms(force = true) {
+      if (!force && STATE._loaded.rooms) {
+        document.getElementById('roomTotalBadge').textContent = STATE.rooms.length + ' phòng';
+        renderRoomsTable();
+        renderRoomBatchPicker();
+        return;
+      }
       try {
         const res = await runGAS('apiGetRooms', STATE.token);
         STATE.rooms = res.rooms || [];
+        markCacheFresh('rooms');
         document.getElementById('roomTotalBadge').textContent = STATE.rooms.length + ' phòng';
         renderRoomsTable();
         renderRoomBatchPicker();
@@ -3030,11 +3382,20 @@
     // =========================================================================
     // DATA SINH VIÊN
     // =========================================================================
-    async function loadStudents() {
+    async function loadStudents(force = true) {
+      if (!force && STATE._loaded.students) {
+        document.getElementById('stuTotalBadge').textContent = STATE.students.length + ' sinh viên';
+        renderStudentsTable();
+        renderSingleStudentSelect();
+        renderMultiStudentPicker();
+        renderRoomBatchPicker();
+        return;
+      }
       try {
         const res = await runGAS('apiGetStudents', STATE.token);
         STATE.students = res.students || [];
         STATE.registeredKeys = res.registeredKeys || { ids: {}, cccds: {}, mssvs: {} };
+        markCacheFresh('students');
         document.getElementById('stuTotalBadge').textContent = STATE.students.length + ' sinh viên';
         renderStudentsTable();
         renderSingleStudentSelect();
@@ -3133,7 +3494,11 @@
       try {
         showLoading('Đang cập nhật trạng thái tạm trú...');
         const res = await runGAS('apiBatchUpdateStudentTempResStatus', STATE.token, ids, st);
-        toast(res.message); loadStudents();
+        const idSet = new Set(ids);
+        (STATE.students || []).forEach(s => { if (idSet.has(s.StudentId)) s.TempResStatus = st; });
+        (STATE.adminResidenceItems || []).forEach(it => { if (idSet.has(it.StudentId)) it.DataSvTempStatus = st; });
+        renderStudentsTable();
+        toast(res.message);
       } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
     }
 
@@ -3189,7 +3554,30 @@
       try {
         showLoading('Đang lưu sinh viên...');
         const res = await runGAS('apiSaveStudent', STATE.token, payload);
-        toast(res.message); closeModal('studentModal'); loadStudents();
+        closeModal('studentModal');
+        if (payload.StudentId) {
+          const hit = (STATE.students || []).find(x => x.StudentId === payload.StudentId);
+          if (hit) Object.assign(hit, payload);
+          const resHit = (STATE.adminResidenceItems || []).find(x => x.StudentId === payload.StudentId);
+          if (resHit) {
+            resHit.Mssv = payload.Mssv;
+            resHit.FullName = payload.FullName;
+            resHit.Dob = payload.Dob;
+            resHit.Gender = payload.Gender;
+            resHit.Cccd = payload.Cccd;
+            resHit.Phone = payload.Phone;
+            resHit.Email = payload.Email;
+            resHit.CurrentRoom = payload.Room;
+            resHit.RoomBlock = extractClientRoomBlock(payload.Room || resHit.DetectedRoom);
+            resHit.RoomMismatch = Boolean(resHit.HasTempRes === 'DA_CO' && resHit.DetectedRoom && payload.Room && resHit.DetectedRoom.toUpperCase() !== payload.Room.toUpperCase());
+            resHit.DataSvTempStatus = payload.TempResStatus || '';
+          }
+          renderStudentsTable();
+        } else {
+          loadStudents(true);
+          invalidateCache('adminResidenceOverview');
+        }
+        toast(res.message);
       } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
     }
 
@@ -3285,9 +3673,14 @@
     // =========================================================================
     // TÀI KHOẢN NỘI BỘ & CÀI ĐẶT HỆ THỐNG
     // =========================================================================
-    async function loadUsers() {
-      try { const res = await runGAS('apiGetUsers', STATE.token); STATE.users = res.users || []; renderUsersTable(); }
-      catch (err) { toast(err.message, 'error'); }
+    async function loadUsers(force = true) {
+      if (!force && STATE._loaded.users) { renderUsersTable(); return; }
+      try {
+        const res = await runGAS('apiGetUsers', STATE.token);
+        STATE.users = res.users || [];
+        markCacheFresh('users');
+        renderUsersTable();
+      } catch (err) { toast(err.message, 'error'); }
     }
 
     function renderUsersTable() {
@@ -3360,10 +3753,7 @@
       catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
     }
 
-    async function loadConfig() {
-      try {
-        const res = await runGAS('apiGetConfig', STATE.token);
-        const c = res.config || {};
+    function applyLoadedConfigToForm(c) {
         STATE.pendingBqlSigBase64 = ''; STATE.clearBqlSigFlag = false;
         document.getElementById('cfgAppTitle').value = c.APP_TITLE || '';
         document.getElementById('cfgTenDonVi').value = c.TEN_DON_VI || '';
@@ -3396,6 +3786,14 @@
         document.getElementById('cfgBqlSoDdcn').value = c.BQL_SO_DDCN || '';
         document.getElementById('cfgBqlYKien').value = c.BQL_Y_KIEN || '';
         renderBqlSigPreview(c.BQL_CHU_KY_DATA_URL || '');
+    }
+
+    async function loadConfig(force = true) {
+      if (!force && STATE._loaded.config) return;
+      try {
+        const res = await runGAS('apiGetConfig', STATE.token);
+        applyLoadedConfigToForm(res.config || {});
+        markCacheFresh('config');
       } catch (err) { toast(err.message, 'error'); }
     }
 
@@ -3442,19 +3840,28 @@
       } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
     }
 
-    async function loadLogs() {
+    function renderLogsTable(logs) {
+      const tbody = document.getElementById('logsTableBody');
+      if (!tbody) return;
+      tbody.innerHTML = (logs || []).map(l => `
+        <tr class="hover:bg-slate-50">
+          <td class="p-2.5 whitespace-nowrap text-slate-500">${esc(l.Timestamp)}</td>
+          <td class="p-2.5 font-mono font-semibold">${esc(l.Username)}</td>
+          <td class="p-2.5"><span class="px-2 py-0.5 rounded bg-slate-100 font-bold text-[10px]">${esc(l.Role)}</span></td>
+          <td class="p-2.5 font-bold text-blue-900">${esc(l.Action)}</td>
+          <td class="p-2.5 font-mono">${esc(l.Target)}</td>
+          <td class="p-2.5 text-slate-600">${esc(l.Detail)}</td>
+        </tr>
+      `).join('');
+    }
+
+    async function loadLogs(force = true) {
+      if (!force && STATE._loaded.logs) { renderLogsTable(STATE.logs || []); return; }
       try {
         const res = await runGAS('apiGetLogs', STATE.token);
-        document.getElementById('logsTableBody').innerHTML = (res.logs || []).map(l => `
-          <tr class="hover:bg-slate-50">
-            <td class="p-2.5 whitespace-nowrap text-slate-500">${esc(l.Timestamp)}</td>
-            <td class="p-2.5 font-mono font-semibold">${esc(l.Username)}</td>
-            <td class="p-2.5"><span class="px-2 py-0.5 rounded bg-slate-100 font-bold text-[10px]">${esc(l.Role)}</span></td>
-            <td class="p-2.5 font-bold text-blue-900">${esc(l.Action)}</td>
-            <td class="p-2.5 font-mono">${esc(l.Target)}</td>
-            <td class="p-2.5 text-slate-600">${esc(l.Detail)}</td>
-          </tr>
-        `).join('');
+        STATE.logs = res.logs || [];
+        markCacheFresh('logs');
+        renderLogsTable(STATE.logs);
       } catch (err) {}
     }
 
@@ -3723,11 +4130,9 @@
       } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
     }
 
-    async function loadHeadChanges() {
-      try {
-        const res = await runGAS('apiGetHeadChanges', STATE.token);
-        const items = res.items || [];
+    function renderHeadChangesList(items) {
         const box = document.getElementById('headChangesList');
+        if (!box) return;
         const isAdmin = STATE.user && STATE.user.role === 'ADMIN';
         if (items.length === 0) {
           box.innerHTML = '<div class="text-center text-slate-400 text-sm py-6">Chưa có hồ sơ thay chủ hộ nào được tạo.</div>';
@@ -3788,6 +4193,15 @@
             </div>
           `;
         }).join('');
+    }
+
+    async function loadHeadChanges(force = true) {
+      if (!force && STATE._loaded.headChanges) { renderHeadChangesList(STATE.headChanges || []); return; }
+      try {
+        const res = await runGAS('apiGetHeadChanges', STATE.token);
+        STATE.headChanges = res.items || [];
+        markCacheFresh('headChanges');
+        renderHeadChangesList(STATE.headChanges);
       } catch (err) { toast(err.message, 'error'); }
     }
 
@@ -3859,17 +4273,13 @@
       const tabId = STATE.activeTabId || '';
       try {
         if (isManual) showLoading('Đang làm mới dữ liệu...');
-        if (tabId === 'student-portal') await loadStudentPortal();
-        else if (tabId === 'residence-status') { await loadRoomList(); await loadAdminResidenceOverview(false); }
-        else if (tabId === 'review') { await loadRoomList(); await loadBatches(); await loadRegistrations(); }
-        else if (tabId === 'batches') { await loadRoomList(); await loadStudents(); await loadRooms(); await loadBatches(); }
-        else if (tabId === 'extend') { await loadRoomList(); await loadStudents(); await loadRooms(); await loadBatches(); renderExtendStudentPicker(); renderExtendRoomPicker(); renderExtendBatchesList(); }
-        else if (tabId === 'delete-temp') { await loadRoomList(); await loadStudents(); await loadRooms(); await loadBatches(); renderDeleteTempStudentPicker(); renderDeleteTempRoomPicker(); renderDeleteTempBatchesList(); }
-        else if (tabId === 'rooms') { await loadRoomList(); await loadStudents(); await loadRooms(); }
-        else if (tabId === 'change-head') { await loadRoomList(); await loadStudents(); await loadRooms(); await loadHeadChanges(); }
-        else if (tabId === 'students') { await loadRoomList(); await loadStudents(); }
-        else if (tabId === 'users') await loadUsers();
-        else if (tabId === 'config') { await loadSecurityStatus(); await loadConfig(); await loadLogs(); }
+        if (tabId === 'student-portal') {
+          await loadStudentPortal();
+        } else {
+          const keys = TAB_DATASETS_MAP[tabId] || ['roomList'];
+          await fetchDatasetsBatch(keys, false);
+          renderActiveTabFromCache(tabId);
+        }
 
         const nowHm = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
         const btn = document.getElementById('btnHeaderRefresh');
@@ -4876,8 +5286,18 @@
       return out;
     }
 
+    function normalizeAddressOcrDiacritics_(str) {
+      return String(str || '')
+        .replace(/(^|[\s,.;:\-\/])T[ỖÕÖ](\s*0?\d+\b)/g, '$1TỔ$2')
+        .replace(/(^|[\s,.;:\-\/])T[ỗõö](\s*0?\d+\b)/g, '$1Tổ$2')
+        .replace(/(^|[\s,.;:\-\/])[ÃĂÂ]P(\s+[A-ZÀ-Ỹ0-9])/g, '$1ẤP$2')
+        .replace(/(^|[\s,.;:\-\/])[ãăâ]p(\s+[A-Za-zÀ-ỹ0-9])/g, '$1Ấp$2')
+        .replace(/(^|[\s,.;:\-\/])TH[ÕÖ]N(\s+[A-ZÀ-Ỹ0-9])/g, '$1THÔN$2')
+        .replace(/(^|[\s,.;:\-\/])Th[õö]n(\s+[A-Za-zÀ-ỹ0-9])/g, '$1Thôn$2');
+    }
+
     function cleanPermanentAddressResult_(rawAddr) {
-      let s = String(rawAddr || '')
+      let s = String(rawAddr || '').normalize('NFC')
         .replace(/[\r\n]+/g, ' ')
         .replace(/(?:^|\s)[\/\\|]+(?=\s|$)/g, ' ')
         .replace(/\s*,\s*,+/g, ', ')
@@ -4887,6 +5307,14 @@
         .replace(/^[^0-9A-Za-zÀ-ỹ]+/g, '')
         .replace(/[^0-9A-Za-zÀ-ỹ)]+$/g, '')
         .trim();
+
+      s = normalizeAddressOcrDiacritics_(s);
+
+      // Loại bỏ tiền tố nhiễu OCR 1-4 ký tự (VD: "Ma ", "Va ", icon mũi tên thu gọn VNeID đọc nhầm) nằm ngay trước Tổ / Ấp / Thôn / Khu phố / Khóm / Xóm / Đội / Số
+      const NOISE_BEFORE_ADDR_RX = /^(?!(?:số|so|tổ|to|ấp|ap|thôn|thon|khóm|khom|xóm|xom|khu|đội|doi|ngõ|ngo|hẻm|hem|ngách|kiệt|lô|lo|ô|đường|duong|phố|pho|xã|xa|phường|phuong|tỉnh|tinh|quận|quan|huyện|huyen|tp)\b)[A-Za-zÀ-ỹ]{1,4}[\s,.:;\-\/]+(?=(?:t[ổỗõöo]\s*\d|[ấãăâa]p\s+|th[ôõöo]n\s+|khu\s*(?:ph[ốo]|\d)|kh[óo]m\s+|x[óo]m\s+|đ[ộo]i\s+\d|s[ốo]\s*\d|\d+\s*[\/A-Za-zÀ-ỹ]))/i;
+      s = s.replace(NOISE_BEFORE_ADDR_RX, '').trim();
+      s = normalizeAddressOcrDiacritics_(s);
+
       // Loại bỏ nếu chuỗi chỉ còn nhãn rỗng hoặc dính địa chỉ KTX 351A Lạc Long Quân
       const sh = buildAsciiShadow1To1_(s.normalize('NFC'));
       if (/351a|lac\s+long\s+quan|ky\s+tuc\s+xa/.test(sh)) {
@@ -4982,7 +5410,7 @@
             if (HEADER_META_RX.test(aPrev) || STOP_LABEL_RX.test(aPrev) || KTX_TEMP_RX.test(aPrev) || PERM_LABEL_RX.test(aPrev)) {
               break;
             }
-            if (ADDR_UNIT_RX.test(aPrev) || (beforeParts.length > 0 && oPrev.length >= 3)) {
+            if (ADDR_UNIT_RX.test(aPrev)) {
               beforeParts.unshift(oPrev);
             } else {
               break;
@@ -5247,12 +5675,22 @@
                   const leftB = tightYBounds(leftMarginX, xMid, py0, py1);
                   const rightB = tightYBounds(xMid + 1, rightCutX - 1, py0, py1);
                   if (leftB && rightB) {
+                    let rightFirstInkX = maxInkX;
+                    for (let rx = xMid + 1; rx < rightCutX; rx++) {
+                      if (colInk[rx]) { rightFirstInkX = rx; break; }
+                    }
+                    const rightInkW = Math.max(0, maxInkX - rightFirstInkX + 1);
+                    const rightInkH = Math.max(0, rightB.y1 - rightB.y0 + 1);
+                    // Loại bỏ nút mũi tên thu gọn (v) nằm lẻ loi bên góc phải dòng tiêu đề "Thông tin cư trú" (nguyên nhân OCR đọc nhầm thành "Ma")
+                    const isRightEdgeUiIcon = rightFirstInkX > W * 0.84 && rightInkW < W * 0.095 && rightInkH < W * 0.11;
                     splitCount++;
                     const lx0 = Math.max(0, minInkX - 10);
-                    const rx0 = Math.max(xMid, bestGEnd - 10);
-                    const rx1 = Math.min(W - 1, maxInkX + 12);
-                    chunks.push({ sx: lx0, sy: leftB.y0, sw: xMid - lx0, sh: leftB.y1 - leftB.y0 + 1, dx: 24, gapAfter: 10 });
-                    chunks.push({ sx: rx0, sy: rightB.y0, sw: rx1 - rx0 + 1, sh: rightB.y1 - rightB.y0 + 1, dx: 40, gapAfter: 34 });
+                    chunks.push({ sx: lx0, sy: leftB.y0, sw: xMid - lx0, sh: leftB.y1 - leftB.y0 + 1, dx: 24, gapAfter: isRightEdgeUiIcon ? 26 : 10 });
+                    if (!isRightEdgeUiIcon) {
+                      const rx0 = Math.max(xMid, rightFirstInkX - 10);
+                      const rx1 = Math.min(W - 1, maxInkX + 12);
+                      chunks.push({ sx: rx0, sy: rightB.y0, sw: rx1 - rx0 + 1, sh: rightB.y1 - rightB.y0 + 1, dx: 40, gapAfter: 34 });
+                    }
                     continue;
                   }
                 }
@@ -5595,38 +6033,51 @@
       return m ? m[1] : '';
     }
 
-    async function loadAdminResidenceOverview(showSpin = true) {
+    function applyAdminResidenceOverviewResponse(res) {
+      STATE.adminResidenceItems = (res.items || []).map(it => ({
+        ...it,
+        RoomBlock: it.RoomBlock || extractClientRoomBlock(it.CurrentRoom || it.DetectedRoom),
+        PermanentAddress: cleanPermanentAddressResult_(it.PermanentAddress || '')
+      }));
+      STATE.residenceFolderUrl = res.folderUrl || '';
+      STATE.remainingMailQuota = typeof res.remainingQuota === 'number' ? res.remainingQuota : null;
+      updateAdminResidenceHeaderBadges();
+    }
+
+    function updateAdminResidenceHeaderBadges() {
+      const quotaBadge = document.getElementById('resEmailQuotaBadge');
+      if (quotaBadge) {
+        if (STATE.remainingMailQuota !== null && STATE.remainingMailQuota !== undefined) {
+          quotaBadge.textContent = `Hạn mức mail còn lại hôm nay: ${STATE.remainingMailQuota}`;
+          quotaBadge.classList.remove('hidden');
+        } else {
+          quotaBadge.classList.add('hidden');
+        }
+      }
+      const folderBtn = document.getElementById('btnOpenResDriveFolder');
+      if (folderBtn) {
+        if (STATE.residenceFolderUrl) {
+          folderBtn.href = STATE.residenceFolderUrl;
+          folderBtn.classList.remove('hidden');
+        } else {
+          folderBtn.classList.add('hidden');
+        }
+      }
+    }
+
+    async function loadAdminResidenceOverview(showSpin = true, force = true) {
+      if (!force && STATE._loaded.adminResidenceOverview) {
+        updateAdminResidenceHeaderBadges();
+        populateResBlockAndRoomDropdowns();
+        renderAdminResidenceStats();
+        renderAdminResidenceTable();
+        return;
+      }
       try {
         if (showSpin) showLoading('Đang tổng hợp thống kê Tình hình tạm trú...');
         const res = await runGAS('apiGetAdminResidenceOverview', STATE.token);
-        STATE.adminResidenceItems = (res.items || []).map(it => ({
-          ...it,
-          RoomBlock: it.RoomBlock || extractClientRoomBlock(it.CurrentRoom || it.DetectedRoom),
-          PermanentAddress: cleanPermanentAddressResult_(it.PermanentAddress || '')
-        }));
-        STATE.residenceFolderUrl = res.folderUrl || '';
-        STATE.remainingMailQuota = typeof res.remainingQuota === 'number' ? res.remainingQuota : null;
-
-        const quotaBadge = document.getElementById('resEmailQuotaBadge');
-        if (quotaBadge) {
-          if (STATE.remainingMailQuota !== null) {
-            quotaBadge.textContent = `Hạn mức mail còn lại hôm nay: ${STATE.remainingMailQuota}`;
-            quotaBadge.classList.remove('hidden');
-          } else {
-            quotaBadge.classList.add('hidden');
-          }
-        }
-
-        const folderBtn = document.getElementById('btnOpenResDriveFolder');
-        if (folderBtn) {
-          if (STATE.residenceFolderUrl) {
-            folderBtn.href = STATE.residenceFolderUrl;
-            folderBtn.classList.remove('hidden');
-          } else {
-            folderBtn.classList.add('hidden');
-          }
-        }
-
+        applyAdminResidenceOverviewResponse(res);
+        markCacheFresh('adminResidenceOverview');
         populateResBlockAndRoomDropdowns();
         renderAdminResidenceStats();
         renderAdminResidenceTable();
@@ -5885,24 +6336,37 @@
               <div class="text-[11px] text-slate-500 truncate max-w-[210px]">${esc(it.Email || 'Chưa có Email')}</div>
             </td>
             <td class="p-3 text-xs">
-              <div class="font-extrabold text-slate-800">Phòng ${esc(it.CurrentRoom || '-')}</div>
-              ${it.RoomBlock ? `<div class="text-[10.5px] text-blue-700 font-bold">Dãy ${esc(it.RoomBlock)}</div>` : ''}
+              <button type="button" onclick="openResProofModal('${esc(it.StudentId)}', 'resModalCurrentRoom')"
+                class="text-left group hover:bg-blue-50/80 px-1.5 py-1 -mx-1.5 rounded-lg transition" title="Bấm để sửa Phòng KTX của sinh viên">
+                <div class="font-extrabold text-slate-800 group-hover:text-blue-700">Phòng ${esc(it.CurrentRoom || '-')} <span class="text-[10px] text-blue-600 opacity-0 group-hover:opacity-100">✎</span></div>
+                ${it.RoomBlock ? `<div class="text-[10.5px] text-blue-700 font-bold">Dãy ${esc(it.RoomBlock)}</div>` : ''}
+              </button>
             </td>
             <td class="p-3">${updHtml}${remindBadge}</td>
             <td class="p-3">${hasTempHtml}</td>
-            <td class="p-3 text-xs">${detRoomHtml}</td>
+            <td class="p-3 text-xs">
+              <button type="button" onclick="openResProofModal('${esc(it.StudentId)}', 'resModalRoom')"
+                class="text-left group hover:bg-blue-50/80 px-1.5 py-1 -mx-1.5 rounded-lg transition" title="Bấm để sửa Phòng tạm trú AI đọc">
+                ${detRoomHtml}
+                <div class="text-[10px] text-blue-600 font-semibold opacity-0 group-hover:opacity-100">Sửa phòng ✎</div>
+              </button>
+            </td>
             <td class="p-3 text-xs">${renderExpiryBadgeHtml(it.HasTempRes, it.DetectedExpiry)}</td>
-            <td class="p-3 text-xs max-w-[230px]">
-              ${it.PermanentAddress
-                ? `<div class="text-slate-800 font-medium leading-snug line-clamp-2" title="${esc(it.PermanentAddress)}">${esc(it.PermanentAddress)}</div>`
-                : (it.HasTempRes === 'DA_CO'
-                    ? `<span class="text-amber-700 italic">Chưa rõ trên ảnh</span>`
-                    : `<span class="text-slate-400">-</span>`)}
+            <td class="p-3 text-xs max-w-[240px]">
+              <button type="button" onclick="openResProofModal('${esc(it.StudentId)}', 'resModalPermanentAddress')"
+                class="text-left group hover:bg-blue-50/80 px-1.5 py-1 -mx-1.5 rounded-lg transition w-full" title="Bấm để sửa Nơi thường trú sau khi AI đọc">
+                ${it.PermanentAddress
+                  ? `<div class="text-slate-800 group-hover:text-blue-800 font-medium leading-snug line-clamp-2" title="${esc(it.PermanentAddress)}">${esc(it.PermanentAddress)}</div><div class="text-[10px] text-blue-600 font-semibold opacity-0 group-hover:opacity-100">Sửa nơi thường trú ✎</div>`
+                  : (it.HasTempRes === 'DA_CO'
+                      ? `<span class="text-amber-700 italic underline decoration-dotted">Chưa rõ • Bấm nhập ĐC</span>`
+                      : `<span class="text-slate-400 group-hover:text-blue-600">- (Bấm sửa)</span>`)}
+              </button>
             </td>
             <td class="p-3 text-right space-x-1 whitespace-nowrap">
               <button type="button" onclick="openResProofModal('${esc(it.StudentId)}')"
-                class="px-2.5 py-1.5 text-xs ${it.HasImage ? 'bg-blue-600 hover:bg-blue-700 text-white' : 'bg-slate-100 hover:bg-slate-200 text-slate-700'} rounded-lg font-bold">
-                ${it.HasImage ? 'Xem ảnh / Sửa' : 'Cập nhật'}
+                class="px-2.5 py-1.5 text-xs ${it.HasImage ? 'bg-blue-600 hover:bg-blue-700 text-white' : 'bg-slate-100 hover:bg-slate-200 text-slate-700'} rounded-lg font-bold"
+                title="Xem ảnh minh chứng, sửa Phòng & sửa Nơi thường trú">
+                ${it.HasImage ? 'Ảnh / Sửa phòng & ĐC' : 'Sửa phòng / ĐC'}
               </button>
               ${it.IsUpdated ? `<button type="button" onclick="openResetResidenceModal('${esc(it.StudentId)}')" class="px-2.5 py-1.5 text-xs bg-amber-100 hover:bg-amber-200 text-amber-900 rounded-lg font-bold" title="Gỡ hồ sơ này & yêu cầu sinh viên cập nhật lại">Gỡ / Làm lại</button>` : ''}
               <button type="button" onclick="sendResidenceEmailOneUI('${esc(it.StudentId)}', 'DE_NGHI')"
@@ -5977,7 +6441,16 @@
       openModal('resProofModal');
     }
 
-    async function openResProofModal(studentId) {
+    function syncResModalRoomToKtx() {
+      const detVal = (document.getElementById('resModalRoom')?.value || '').trim().toUpperCase();
+      const curInp = document.getElementById('resModalCurrentRoom');
+      if (detVal && curInp) {
+        curInp.value = detVal;
+        toast('Đã gán Phòng KTX hiện tại = ' + detVal + ' (Bấm Lưu cập nhật để áp dụng).');
+      }
+    }
+
+    async function openResProofModal(studentId, focusFieldId = '') {
       const it = (STATE.adminResidenceItems || []).find(x => x.StudentId === studentId);
       if (!it) return;
       document.getElementById('resModalStudentId').value = it.StudentId;
@@ -5988,31 +6461,82 @@
       document.getElementById('btnResetResModal')?.classList.toggle('hidden', !it.IsUpdated);
 
       document.getElementById('resModalHasTemp').value = it.HasTempRes === 'CHUA_CO' ? 'CHUA_CO' : 'DA_CO';
-      document.getElementById('resModalRoom').value = it.DetectedRoom || it.CurrentRoom || '';
+      const curRoomEl = document.getElementById('resModalCurrentRoom');
+      if (curRoomEl) curRoomEl.value = it.CurrentRoom || '';
+      document.getElementById('resModalRoom').value = it.DetectedRoom || '';
       document.getElementById('resModalExpiry').value = it.DetectedExpiry || '';
       document.getElementById('resModalPermanentAddress').value = cleanPermanentAddressResult_(it.PermanentAddress || '');
       document.getElementById('resModalSyncStu').checked = true;
 
       openModal('resProofModal');
-      await populateResModalImageAndAi(it.StudentId, it);
+      if (focusFieldId) {
+        setTimeout(() => {
+          const el = document.getElementById(focusFieldId);
+          if (el) { el.focus(); if (el.select) el.select(); }
+        }, 60);
+      }
+      populateResModalImageAndAi(it.StudentId, it);
     }
 
     async function saveAdminResidenceEdit() {
       const studentId = document.getElementById('resModalStudentId').value;
       const hasTempRes = document.getElementById('resModalHasTemp').value;
-      const detectedRoom = document.getElementById('resModalRoom').value.trim().toUpperCase();
+      const currentRoom = (document.getElementById('resModalCurrentRoom')?.value || '').trim().toUpperCase().replace(/^PHÒNG\s+/i, '');
+      const detectedRoom = document.getElementById('resModalRoom').value.trim().toUpperCase().replace(/^PHÒNG\s+/i, '');
       const detectedExpiry = document.getElementById('resModalExpiry').value.trim();
       const permanentAddress = cleanPermanentAddressResult_(document.getElementById('resModalPermanentAddress').value);
       const syncToStudent = document.getElementById('resModalSyncStu').checked;
 
       try {
-        showLoading('Đang lưu & đồng bộ sang Data Sinh viên...');
+        showLoading('Đang lưu nhanh Phòng & Nơi thường trú...');
         const res = await runGAS('apiAdminUpdateResidenceReport', STATE.token, {
-          studentId, hasTempRes, detectedRoom, detectedExpiry, permanentAddress, syncToStudent
+          studentId, currentRoom, hasTempRes, detectedRoom, detectedExpiry, permanentAddress, syncToStudent
         });
-        toast(res.message);
+
+        // Cập nhật tức thì 0ms ngay trên RAM (không cần chờ tải lại toàn bộ bảng từ Google Sheets!)
+        const it = (STATE.adminResidenceItems || []).find(x => x.StudentId === studentId);
+        if (it) {
+          const nextCurRoom = (res.updated && res.updated.CurrentRoom) ? res.updated.CurrentRoom : (currentRoom || it.CurrentRoom);
+          const nextDetRoom = (res.updated && res.updated.DetectedRoom !== undefined) ? res.updated.DetectedRoom : detectedRoom;
+          const nextExp = (res.updated && res.updated.DetectedExpiry !== undefined) ? res.updated.DetectedExpiry : detectedExpiry;
+          const nextPerm = (res.updated && res.updated.PermanentAddress !== undefined) ? res.updated.PermanentAddress : permanentAddress;
+          it.IsUpdated = true;
+          it.CurrentRoom = nextCurRoom;
+          it.HasTempRes = hasTempRes;
+          it.DetectedRoom = nextDetRoom;
+          it.DetectedExpiry = nextExp;
+          it.PermanentAddress = cleanPermanentAddressResult_(nextPerm);
+          it.RoomBlock = extractClientRoomBlock(nextCurRoom || nextDetRoom);
+          it.ExpiryState = computeClientExpiryState(hasTempRes, nextExp);
+          it.RoomMismatch = Boolean(hasTempRes === 'DA_CO' && nextDetRoom && nextCurRoom && nextDetRoom.toUpperCase() !== nextCurRoom.toUpperCase());
+          it.UpdatedAt = (res.updated && res.updated.UpdatedAt) || new Date().toLocaleString('vi-VN');
+          if (res.updated && res.updated.DataSvTempStatus !== undefined) {
+            it.DataSvTempStatus = res.updated.DataSvTempStatus;
+            it.DataSvTempExpiry = res.updated.DataSvTempExpiry || '';
+          } else if (syncToStudent) {
+            it.DataSvTempStatus = (hasTempRes === 'DA_CO' && it.ExpiryState !== 'HET_HAN') ? 'Đăng ký tạm trú thành công trước đó' : '';
+            it.DataSvTempExpiry = hasTempRes === 'DA_CO' ? nextExp : '';
+          }
+          // Đồng bộ tức thì sang STATE.students & STATE.roomList trên RAM để chuyển qua tab Data SV thấy ngay 0ms
+          const stu = (STATE.students || []).find(s => s.StudentId === studentId);
+          if (stu) {
+            stu.Room = nextCurRoom;
+            if (syncToStudent) {
+              stu.TempResStatus = it.DataSvTempStatus;
+              stu.TempResExpiry = it.DataSvTempExpiry;
+            }
+          }
+          if (nextCurRoom && !(STATE.roomList || []).some(r => r.RoomCode === nextCurRoom)) {
+            STATE.roomList.push({ RoomCode: nextCurRoom, Area: 'Dãy ' + extractClientRoomBlock(nextCurRoom), Note: '' });
+            populateAllRoomDropdowns();
+          }
+        }
+
         closeModal('resProofModal');
-        await loadAdminResidenceOverview(false);
+        populateResBlockAndRoomDropdowns();
+        renderAdminResidenceStats();
+        renderAdminResidenceTable();
+        toast(res.message);
       } catch (err) {
         toast(err.message, 'error');
       } finally {
@@ -6055,9 +6579,39 @@
           reason,
           sendEmail
         });
-        toast(res.message);
+        const nowTxt = new Date().toLocaleString('vi-VN');
+        const it = (STATE.adminResidenceItems || []).find(x => x.StudentId === sid);
+        if (it) {
+          it.IsUpdated = false;
+          it.HasTempRes = '';
+          it.DetectedRoom = '';
+          it.DetectedExpiry = '';
+          it.PermanentAddress = '';
+          it.ExpiryState = '';
+          it.RoomMismatch = false;
+          it.HasImage = false;
+          it.AiRawText = '';
+          it.UpdatedAt = '';
+          if (res.mailSent > 0) {
+            it.RemindCount = Number(it.RemindCount || 0) + 1;
+            it.LastRemindAt = nowTxt;
+            if (typeof STATE.remainingMailQuota === 'number' && STATE.remainingMailQuota > 0) STATE.remainingMailQuota--;
+          }
+          if (it.DataSvTempStatus === 'Đăng ký tạm trú thành công trước đó' || it.DataSvTempStatus === 'Đăng ký tạm trú thành công') {
+            it.DataSvTempStatus = '';
+            it.DataSvTempExpiry = '';
+          }
+        }
+        const stu = (STATE.students || []).find(s => s.StudentId === sid);
+        if (stu && (stu.TempResStatus === 'Đăng ký tạm trú thành công trước đó' || stu.TempResStatus === 'Đăng ký tạm trú thành công')) {
+          stu.TempResStatus = '';
+          stu.TempResExpiry = '';
+        }
         closeModal('resResetModal');
-        await loadAdminResidenceOverview(false);
+        updateAdminResidenceHeaderBadges();
+        renderAdminResidenceStats();
+        renderAdminResidenceTable();
+        toast(res.message);
       } catch (err) {
         toast(err.message, 'error');
       } finally {
@@ -6088,8 +6642,12 @@
           mode,
           customNote: note
         });
+        it.RemindCount = Number(it.RemindCount || 0) + 1;
+        it.LastRemindAt = new Date().toLocaleString('vi-VN');
+        if (typeof STATE.remainingMailQuota === 'number' && STATE.remainingMailQuota > 0) STATE.remainingMailQuota--;
+        updateAdminResidenceHeaderBadges();
+        renderAdminResidenceTable();
         toast(res.message);
-        await loadAdminResidenceOverview(false);
       } catch (err) {
         toast(err.message, 'error');
       } finally {
@@ -6142,8 +6700,21 @@
           mode,
           customNote: note
         });
+        const sentSet = new Set(targetIds);
+        const nowStr = new Date().toLocaleString('vi-VN');
+        (STATE.adminResidenceItems || []).forEach(it => {
+          if (sentSet.has(it.StudentId) && it.Email && it.Email.includes('@')) {
+            it.RemindCount = Number(it.RemindCount || 0) + 1;
+            it.LastRemindAt = nowStr;
+          }
+        });
+        const actualSent = Number(res.sentCount || res.sent || targetIds.length);
+        if (typeof STATE.remainingMailQuota === 'number') {
+          STATE.remainingMailQuota = Math.max(0, STATE.remainingMailQuota - actualSent);
+        }
+        updateAdminResidenceHeaderBadges();
+        renderAdminResidenceTable();
         toast(res.message);
-        await loadAdminResidenceOverview(false);
       } catch (err) {
         toast(err.message, 'error');
       } finally {

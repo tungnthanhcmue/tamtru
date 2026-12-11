@@ -18,3 +18,8 @@
 
 ### Bước 2: Cập nhật Frontend lên Cloudflare Pages (`https://tamtru.ktxhcmue.com`)
 - Tải file `Cloudflare_Pages_QuanLyTamTru_KTX.zip` lên Cloudflare Pages (hoặc giải nén 4 file ở thư mục gốc `index.html`, `style.css`, `app.js`, `_headers` đẩy lên nhánh chính của GitHub kết nối Cloudflare Pages).
+
+## Cập nhật mới nhất (v8.0 — Chuẩn hóa AI đọc Nơi thường trú, Admin sửa Phòng & Nơi thường trú + Tăng tốc độ hệ thống)
+- **Khắc phục triệt để lỗi AI đọc dư tiền tố `Ma` & lệch dấu tiếng Việt ở Nơi thường trú**: Loại bỏ biểu tượng nút mũi tên thu gọn `(v)` bên góc phải dòng tiêu đề VNeID khi tách tuyến tính 2 cột, khóa chặt điều kiện quét ngược dòng và tự động chuẩn hóa dấu hành chính (`TỔ 07, ẤP TÂN THÀNH, Xã Tân Tập, Tỉnh Tây Ninh`).
+- **Cho phép Admin chỉnh sửa trực tiếp Phòng & Nơi thường trú sau khi AI đọc**: Bấm trực tiếp vào ô **Phòng KTX**, **Phòng tạm trú (AI)**, **Địa chỉ thường trú** hoặc nút **Ảnh / Sửa phòng & ĐC** để sửa nhanh Phòng KTX hiện tại, Phòng tạm trú, Ngày hết hạn và Nơi thường trú, đồng bộ tức thì sang **Data Sinh viên**.
+- **Tăng tốc chuyển Tab & cập nhật dữ liệu (0ms Instant Tab Switching & Batch RPC)**: Tích hợp `apiBatchRpc`, bộ nhớ đệm `CacheService` ở Backend và cơ chế **Stale-While-Revalidate + Background Pre-warm + Optimistic State Update** ở Frontend giúp chuyển giữa mọi Tab trong `0ms` không cần chờ tải lại.
