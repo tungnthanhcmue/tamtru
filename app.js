@@ -195,7 +195,8 @@
           HasTempRes: 'DA_CO',
           DetectedRoom: 'A002',
           DetectedExpiry: '30/06/2027',
-          AiRawText: 'Thông tin cư trú VNeID - Nơi tạm trú: Phòng A002 KTX Trường ĐH Sư phạm TP.HCM, 351A Lạc Long Quân. Thời hạn tạm trú đến ngày: 30/06/2027.',
+          PermanentAddress: 'Khu phố 3, Phường Phú Thủy, Thành phố Phan Thiết, Tỉnh Bình Thuận',
+          AiRawText: 'Thông tin cư trú VNeID - Nơi thường trú: Khu phố 3, Phường Phú Thủy, Thành phố Phan Thiết, Tỉnh Bình Thuận. Nơi tạm trú: Phòng A002 KTX Trường ĐH Sư phạm TP.HCM, 351A Lạc Long Quân. Thời hạn tạm trú đến ngày: 30/06/2027.',
           AiSource: 'NEURAL_OCR_AI',
           ImageDataUrl: '',
           HasImage: false,
@@ -215,6 +216,7 @@
           HasTempRes: 'CHUA_CO',
           DetectedRoom: '',
           DetectedExpiry: '',
+          PermanentAddress: '',
           AiRawText: '',
           AiSource: '',
           ImageDataUrl: '',
@@ -361,12 +363,14 @@
               const p = args[1] || {};
               const stu = DEMO_DB.students.find(s => s.StudentId === (STATE.user && STATE.user.studentId)) || DEMO_DB.students[0];
               const hasTemp = String(p.hasTempRes || '').toUpperCase() === 'DA_CO' ? 'DA_CO' : 'CHUA_CO';
-              let detRoom = '', detExp = '', rawSum = '';
+              const prevRec = DEMO_DB.residenceReports.find(r => r.StudentId === stu.StudentId);
+              let detRoom = '', detExp = '', permAddr = '', rawSum = '';
               if (hasTemp === 'DA_CO') {
                 const parsed = parseClientResidenceOcrText(p.clientOcrText || '', stu.Room, stu.Dob);
                 detRoom = parsed.room || stu.Room || 'A001';
                 detExp = parsed.expiry || '30/06/2027';
-                rawSum = (p.clientOcrText || '').replace(/\s+/g, ' ').trim().slice(0, 260) || ('Ảnh tạm trú KTX • Phòng ' + detRoom + ' • Hạn ' + detExp);
+                permAddr = parsed.permanentAddress || (prevRec && prevRec.PermanentAddress) || 'Ấp Bình Phú, Xã Bình Tịnh, Huyện Tân Trụ, Tỉnh Long An';
+                rawSum = (p.clientOcrText || '').replace(/\s+/g, ' ').trim().slice(0, 300) || ('Thường trú: ' + permAddr + ' • Tạm trú: Phòng ' + detRoom + ' • Hạn ' + detExp);
               }
               const rec = {
                 ReportId: 'TT_' + Date.now(),
@@ -379,6 +383,7 @@
                 HasTempRes: hasTemp,
                 DetectedRoom: detRoom,
                 DetectedExpiry: detExp,
+                PermanentAddress: permAddr,
                 AiRawText: rawSum,
                 AiSource: 'NEURAL_OCR_AI',
                 ImageDataUrl: hasTemp === 'DA_CO' ? (p.imageBase64 || '') : '',
@@ -395,7 +400,7 @@
                 ok: true,
                 report: rec,
                 message: hasTemp === 'DA_CO'
-                  ? ('Đã lưu ảnh vào thư mục TinhHinh_TamTru & AI phân tích: Phòng ' + detRoom + ' • Hết hạn ' + detExp)
+                  ? ('Đã lưu kết quả AI: Phòng ' + detRoom + ' • Hết hạn ' + detExp + (permAddr ? (' • Đã ghi nhận ĐC thường trú') : ''))
                   : 'Đã cập nhật tình trạng: Chưa có thông tin tạm trú.'
               });
             }
@@ -413,6 +418,7 @@
                   Cccd: s.Cccd, Phone: s.Phone, Email: s.Email, CurrentRoom: s.Room,
                   DataSvTempStatus: s.TempResStatus || '', DataSvTempExpiry: s.TempResExpiry || '',
                   IsUpdated: isUpd, HasTempRes: hasT, DetectedRoom: dRoom, DetectedExpiry: dExp,
+                  PermanentAddress: rep ? (rep.PermanentAddress || '') : '',
                   ExpiryState: expState, RoomMismatch: mismatch,
                   AiRawText: rep ? (rep.AiRawText || '') : '', AiSource: rep ? (rep.AiSource || '') : '',
                   HasImage: Boolean(rep && (rep.HasImage || rep.ImageDataUrl)),
@@ -442,6 +448,7 @@
               rep.HasTempRes = p.hasTempRes || 'DA_CO';
               rep.DetectedRoom = String(p.detectedRoom || '').toUpperCase();
               rep.DetectedExpiry = p.detectedExpiry || '';
+              rep.PermanentAddress = String(p.permanentAddress || '').trim();
               rep.UpdatedAt = demoNow();
               if (p.syncToStudent) {
                 stu.TempResStatus = rep.HasTempRes === 'DA_CO' ? 'Đăng ký tạm trú thành công' : '';
@@ -1393,7 +1400,11 @@
         <div class="flex justify-between py-2 border-b border-slate-100"><span class="text-slate-500">Số điện thoại:</span><span class="font-medium">${esc(s.Phone || '-')}</span></div>
         <div class="flex justify-between py-2 border-b border-slate-100"><span class="text-slate-500">Email OTP:</span><span class="font-medium text-xs break-all text-right max-w-[180px]">${esc(s.Email || 'Chưa cập nhật')}</span></div>
         <div class="flex justify-between py-2 border-b border-slate-100"><span class="text-slate-500">TT Tạm trú:</span><span class="font-bold text-indigo-700 text-right">${esc(s.TempResStatus || 'Chưa cập nhật')}</span></div>
-        <div class="flex justify-between py-2"><span class="text-slate-500">Hết hạn tạm trú:</span><span class="font-semibold">${esc(s.TempResExpiry || '-')}</span></div>
+        <div class="flex justify-between py-2 border-b border-slate-100"><span class="text-slate-500">Hết hạn tạm trú:</span><span class="font-semibold">${esc(s.TempResExpiry || (STATE.studentResidenceReport && STATE.studentResidenceReport.DetectedExpiry) || '-')}</span></div>
+        <div class="py-2 space-y-1">
+          <div class="text-slate-500 text-xs">Địa chỉ thường trú (AI ghi nhận):</div>
+          <div class="font-semibold text-xs text-slate-800 leading-relaxed">${esc((STATE.studentResidenceReport && STATE.studentResidenceReport.PermanentAddress) || 'Chưa cập nhật qua ảnh tạm trú')}</div>
+        </div>
       `;
 
       const canEdit = String(STATE.config.ALLOW_STUDENT_EDIT_CONTACT).toUpperCase() === 'TRUE';
@@ -4474,6 +4485,18 @@
                 </div>
               </div>
 
+              <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/90 flex items-start gap-3">
+                <div class="w-8 h-8 rounded-xl bg-teal-100 text-teal-800 flex items-center justify-center shrink-0 mt-0.5">
+                  <i data-lucide="map-pin" class="w-4 h-4"></i>
+                </div>
+                <div class="min-w-0 flex-1">
+                  <div class="text-[11px] font-bold text-teal-800 uppercase tracking-wider">Địa chỉ thường trú của sinh viên (AI đọc &amp; lưu lại)</div>
+                  <div class="text-sm font-bold text-slate-900 mt-0.5 leading-snug">
+                    ${rep.PermanentAddress ? esc(rep.PermanentAddress) : '<span class="text-xs font-medium text-amber-700 italic">Ảnh đã tải lên chưa hiển thị mục Nơi thường trú (hãy chụp đầy đủ màn hình Thông tin cư trú VNeID nếu cần bổ sung)</span>'}
+                  </div>
+                </div>
+              </div>
+
               <div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-slate-500">
                 <span>${rep.StudentNote ? ('Ghi chú của bạn: ' + esc(rep.StudentNote)) : 'Nếu thông tin tạm trú thay đổi hoặc mới gia hạn, bạn có thể tải ảnh mới lên bên dưới để cập nhật lại.'}</span>
                 ${rep.HasImage ? `<button type="button" onclick="openStudentOwnProofModal()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold">Xem ảnh đã tải lên</button>` : ''}
@@ -4564,18 +4587,20 @@
       ctx.fillStyle = '#0f172a';
       ctx.font = 'bold 24px Arial, sans-serif';
       const stuName = (STATE.studentProfile && STATE.studentProfile.FullName) || 'NGUYỄN HỒ THẢO CHI';
-      ctx.fillText('Họ và tên: ' + stuName, 36, 135);
+      ctx.fillText('Họ và tên: ' + stuName, 36, 128);
       ctx.font = '22px Arial, sans-serif';
-      ctx.fillText('Nơi tạm trú: Phòng A001 Ký túc xá Trường ĐH Sư phạm TP.HCM,', 36, 195);
-      ctx.fillText('Số 351A Lạc Long Quân, Phường Hòa Bình, TP. Hồ Chí Minh', 36, 235);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillText('Nơi thường trú: Ấp Bình Phú, Xã Bình Tịnh, Huyện Tân Trụ, Tỉnh Long An', 36, 178);
+      ctx.fillText('Nơi tạm trú: Phòng A001 Ký túc xá Trường ĐH Sư phạm TP.HCM,', 36, 228);
+      ctx.fillText('Số 351A Lạc Long Quân, Phường Hòa Bình, TP. Hồ Chí Minh', 36, 264);
       ctx.font = 'bold 25px Arial, sans-serif';
       ctx.fillStyle = '#1e3a8a';
-      ctx.fillText('Mã phòng tạm trú: Phòng A001', 36, 305);
+      ctx.fillText('Mã phòng tạm trú: Phòng A001', 36, 326);
       ctx.fillStyle = '#047857';
-      ctx.fillText('Thời hạn tạm trú đến ngày: 30/06/2027', 36, 365);
+      ctx.fillText('Thời hạn tạm trú đến ngày: 30/06/2027', 36, 382);
       ctx.fillStyle = '#64748b';
       ctx.font = '18px Arial, sans-serif';
-      ctx.fillText('Trạng thái: Đang tạm trú hợp pháp tại Ký túc xá', 36, 435);
+      ctx.fillText('Trạng thái: Đang tạm trú hợp pháp tại Ký túc xá', 36, 445);
 
       const dataUrl = c.toDataURL('image/jpeg', 0.92);
       STATE.stuResImageBase64 = dataUrl;
@@ -4587,9 +4612,29 @@
       refreshIcons();
     }
 
+    function extractClientPermanentAddress(rawText) {
+      const text = String(rawText || '').replace(/\r/g, '\n');
+      if (!text.trim()) return '';
+      const permRx = /(?:nơi\s+thường\s+trú|noi\s+thuong\s+tru|địa\s+chỉ\s+thường\s+trú|dia\s+chi\s+thuong\s+tru|hộ\s+khẩu\s+thường\s+trú|ho\s+khau\s+thuong\s+tru|thường\s+trú\s+tại|thuong\s+tru\s+tai|đktt)\s*[:\-.]?\s*([^\n]+(?:\n[^\n]+)?)/gi;
+      const stopRx = /(?:nơi\s+tạm\s+trú|noi\s+tam\s+tru|địa\s+chỉ\s+tạm\s+trú|dia\s+chi\s+tam\s+tru|nơi\s+ở\s+hiện\s+tại|noi\s+o\s+hien\s+tai|chỗ\s+ở\s+hiện\s+nay|họ\s+và\s+tên\s+chủ\s+hộ|tên\s+chủ\s+hộ|chủ\s+hộ|quan\s+hệ|mối\s+quan\s+hệ|thời\s+hạn\s+tạm\s+trú|có\s+giá\s+trị\s+đến|đến\s+ngày|mã\s+phòng|trạng\s+thái\s*:|\b\d+\.\s+[A-ZĐ])/i;
+      let m;
+      while ((m = permRx.exec(text)) !== null) {
+        let cand = String(m[1] || '').trim();
+        const sIdx = cand.search(stopRx);
+        if (sIdx > -1) cand = cand.substring(0, sIdx);
+        cand = cand
+          .replace(/[\n\r]+/g, ', ')
+          .replace(/\s*,\s*,+/g, ', ')
+          .replace(/\s{2,}/g, ' ')
+          .replace(/^[\s,.;:\-|<>]+|[\s,.;:\-|<>]+$/g, '');
+        if (cand.length >= 6) return cand.slice(0, 220);
+      }
+      return '';
+    }
+
     function parseClientResidenceOcrText(rawText, fallbackRoom = '', studentDob = '') {
       const text = String(rawText || '').replace(/\r/g, '\n');
-      if (!text.trim()) return { room: '', expiry: '' };
+      if (!text.trim()) return { room: '', expiry: '', permanentAddress: '' };
       const fixDigits = (code) => {
         const clean = String(code || '').toUpperCase().replace(/\s+/g, '');
         if (!clean) return '';
@@ -4638,7 +4683,8 @@
           if (d && d.ymd >= 20250101 && d.ymd > bestYmd) { bestYmd = d.ymd; expiry = d.fmt; }
         }
       }
-      return { room: room || fallbackRoom || '', expiry };
+      const permanentAddress = extractClientPermanentAddress(text);
+      return { room: room || fallbackRoom || '', expiry, permanentAddress };
     }
 
     async function runClientVietnameseOcr(dataUrl) {
@@ -4660,7 +4706,7 @@
               if (pctEl) pctEl.textContent = pct + '%';
               if (txtEl) {
                 txtEl.textContent = m.status === 'recognizing text'
-                  ? 'AI đang đọc thông tin Phòng tạm trú & Ngày hết hạn trên ảnh...'
+                  ? 'AI đang đọc Phòng tạm trú, Ngày hết hạn & Địa chỉ thường trú trên ảnh...'
                   : 'Đang khởi tạo mô hình AI nhận diện tiếng Việt...';
               }
             }
@@ -4708,6 +4754,7 @@
         clearStudentResImage();
         document.getElementById('stuResNoteInput').value = '';
         renderStudentResidenceSection();
+        loadStudentPortal();
         toast(res.message || 'Đã cập nhật tình hình tạm trú thành công!');
       } catch (err) {
         toast(err.message, 'error');
@@ -4843,6 +4890,7 @@
         if (hasT === 'SAP_HET_HAN' && it.ExpiryState !== 'SAP_HET_HAN') return false;
         if (hasT === 'HET_HAN' && it.ExpiryState !== 'HET_HAN' && it.ExpiryState !== 'SAP_HET_HAN') return false;
         if (hasT === 'LECH_PHONG' && !it.RoomMismatch) return false;
+        if (hasT === 'THIEU_THUONG_TRU' && !(it.HasTempRes === 'DA_CO' && !it.PermanentAddress)) return false;
 
         if (room !== 'ALL') {
           const rMatch = (it.CurrentRoom || '').toUpperCase() === room.toUpperCase() ||
@@ -4852,7 +4900,7 @@
 
         if (q) {
           const hay = [
-            it.FullName, it.Mssv, it.Cccd, it.Email, it.CurrentRoom, it.DetectedRoom, it.DetectedExpiry
+            it.FullName, it.Mssv, it.Cccd, it.Email, it.CurrentRoom, it.DetectedRoom, it.DetectedExpiry, it.PermanentAddress
           ].join(' ').toLowerCase();
           if (!hay.includes(q)) return false;
         }
@@ -4874,7 +4922,7 @@
       const tbody = document.getElementById('resOverviewTableBody');
       if (!tbody) return;
       if (list.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="8" class="p-10 text-center text-slate-400">Không có sinh viên nào khớp bộ lọc Tình hình tạm trú.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="9" class="p-10 text-center text-slate-400">Không có sinh viên nào khớp bộ lọc Tình hình tạm trú.</td></tr>`;
         return;
       }
 
@@ -4911,6 +4959,13 @@
             <td class="p-3">${hasTempHtml}</td>
             <td class="p-3 text-xs">${detRoomHtml}</td>
             <td class="p-3 text-xs">${renderExpiryBadgeHtml(it.HasTempRes, it.DetectedExpiry)}</td>
+            <td class="p-3 text-xs max-w-[230px]">
+              ${it.PermanentAddress
+                ? `<div class="text-slate-800 font-medium leading-snug line-clamp-2" title="${esc(it.PermanentAddress)}">${esc(it.PermanentAddress)}</div>`
+                : (it.HasTempRes === 'DA_CO'
+                    ? `<span class="text-amber-700 italic">Chưa rõ trên ảnh</span>`
+                    : `<span class="text-slate-400">-</span>`)}
+            </td>
             <td class="p-3 text-right space-x-1 whitespace-nowrap">
               <button type="button" onclick="openResProofModal('${esc(it.StudentId)}')"
                 class="px-2.5 py-1.5 text-xs ${it.HasImage ? 'bg-blue-600 hover:bg-blue-700 text-white' : 'bg-slate-100 hover:bg-slate-200 text-slate-700'} rounded-lg font-bold">
@@ -4983,6 +5038,7 @@
       document.getElementById('resModalHasTemp').value = it.HasTempRes === 'CHUA_CO' ? 'CHUA_CO' : 'DA_CO';
       document.getElementById('resModalRoom').value = it.DetectedRoom || it.CurrentRoom || '';
       document.getElementById('resModalExpiry').value = it.DetectedExpiry || '';
+      document.getElementById('resModalPermanentAddress').value = it.PermanentAddress || '';
       document.getElementById('resModalSyncStu').checked = true;
 
       openModal('resProofModal');
@@ -4994,12 +5050,13 @@
       const hasTempRes = document.getElementById('resModalHasTemp').value;
       const detectedRoom = document.getElementById('resModalRoom').value.trim().toUpperCase();
       const detectedExpiry = document.getElementById('resModalExpiry').value.trim();
+      const permanentAddress = document.getElementById('resModalPermanentAddress').value.trim();
       const syncToStudent = document.getElementById('resModalSyncStu').checked;
 
       try {
         showLoading('Đang lưu chỉnh sửa Tình hình tạm trú...');
         const res = await runGAS('apiAdminUpdateResidenceReport', STATE.token, {
-          studentId, hasTempRes, detectedRoom, detectedExpiry, syncToStudent
+          studentId, hasTempRes, detectedRoom, detectedExpiry, permanentAddress, syncToStudent
         });
         toast(res.message);
         closeModal('resProofModal');
@@ -5128,6 +5185,7 @@
         'Đối chiếu phòng': it.RoomMismatch ? ('Lệch phòng (KTX: ' + it.CurrentRoom + ')') : (it.HasTempRes === 'DA_CO' ? 'Khớp phòng' : ''),
         'Ngày hết hạn tạm trú': it.DetectedExpiry || '',
         'Tình trạng thời hạn': expStateLabel[it.ExpiryState] || '',
+        'Địa chỉ thường trú (AI ghi nhận)': it.PermanentAddress || '',
         'Số lần gửi mail nhắc': it.RemindCount || 0,
         'Lần nhắc gần nhất': it.LastRemindAt || '',
         'Thời gian SV cập nhật': it.UpdatedAt || '',
@@ -5139,7 +5197,7 @@
         { wch: 6 }, { wch: 15 }, { wch: 25 }, { wch: 12 }, { wch: 9 },
         { wch: 16 }, { wch: 13 }, { wch: 28 }, { wch: 14 }, { wch: 18 },
         { wch: 20 }, { wch: 16 }, { wch: 20 }, { wch: 16 }, { wch: 20 },
-        { wch: 14 }, { wch: 18 }, { wch: 18 }, { wch: 25 }
+        { wch: 42 }, { wch: 14 }, { wch: 18 }, { wch: 18 }, { wch: 25 }
       ];
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, 'TinhHinhTamTru');

@@ -401,7 +401,7 @@
                   <div class="border-b border-slate-100 pb-3.5">
                     <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-blue-50 text-blue-800 text-[11px] font-bold mb-1.5">
                       <i data-lucide="sparkles" class="w-3.5 h-3.5 text-blue-600"></i>
-                      <span>AI Tự động phân tích Phòng tạm trú &amp; Ngày hết hạn</span>
+                      <span>AI Tự động đọc Phòng tạm trú, Ngày hết hạn &amp; Địa chỉ thường trú</span>
                     </div>
                     <h3 class="font-extrabold text-base text-slate-900">Cập nhật Tình hình Tạm trú của Sinh viên</h3>
                     <p class="text-xs text-slate-500 mt-0.5">
@@ -457,7 +457,7 @@
                         <i data-lucide="image-plus" class="w-5 h-5"></i>
                       </div>
                       <div class="text-sm font-bold text-slate-800">Bấm để chọn ảnh chụp thông tin tạm trú từ điện thoại / máy tính</div>
-                      <div class="text-xs text-slate-500 mt-1">Hỗ trợ ảnh JPG, PNG rõ nét có hiển thị Nơi tạm trú (số phòng) và Thời hạn tạm trú</div>
+                      <div class="text-xs text-slate-500 mt-1">Hỗ trợ ảnh JPG, PNG rõ nét (VNeID / CT08) có hiển thị Nơi thường trú, Nơi tạm trú (số phòng) và Thời hạn tạm trú</div>
                     </label>
 
                     <div id="stuResImagePreviewWrap" class="hidden bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-2.5">
@@ -474,7 +474,7 @@
                     <!-- Tiến trình AI đọc ảnh -->
                     <div id="stuResAiProgressWrap" class="hidden bg-blue-50 border border-blue-200 rounded-2xl p-3.5 space-y-2">
                       <div class="flex items-center justify-between text-xs font-bold text-blue-900">
-                        <span id="stuResAiProgressText">AI đang quét &amp; bóc tách Phòng tạm trú, Ngày hết hạn...</span>
+                        <span id="stuResAiProgressText">AI đang đọc Phòng tạm trú, Ngày hết hạn &amp; Địa chỉ thường trú...</span>
                         <span id="stuResAiProgressPct" class="font-mono">0%</span>
                       </div>
                       <div class="w-full h-2 bg-blue-100 rounded-full overflow-hidden">
@@ -644,6 +644,7 @@
                   <option value="SAP_HET_HAN">Sắp hết hạn (&le; 30 ngày)</option>
                   <option value="HET_HAN">Đã hết hạn tạm trú</option>
                   <option value="LECH_PHONG">Phòng tạm trú khác phòng KTX</option>
+                  <option value="THIEU_THUONG_TRU">Đã có tạm trú nhưng thiếu ĐC thường trú</option>
                 </select>
 
                 <select id="resFilterRoom" onchange="renderAdminResidenceTable()" class="px-3 py-2 border border-slate-300 rounded-xl text-xs sm:text-sm bg-slate-50 font-medium">
@@ -651,7 +652,7 @@
                 </select>
 
                 <input id="resFilterSearch" oninput="renderAdminResidenceTable()" type="text"
-                  placeholder="Tìm MSSV, tên, phòng tạm trú, ngày hết hạn..."
+                  placeholder="Tìm MSSV, tên, phòng, ngày hết hạn, địa chỉ thường trú..."
                   class="px-3.5 py-2 border border-slate-300 rounded-xl text-xs sm:text-sm w-64 focus:ring-2 focus:ring-blue-600 outline-none" />
               </div>
 
@@ -706,6 +707,7 @@
                     <th class="p-3">Thông tin tạm trú</th>
                     <th class="p-3">Phòng tạm trú (AI)</th>
                     <th class="p-3">Ngày hết hạn (AI)</th>
+                    <th class="p-3">Địa chỉ thường trú (AI)</th>
                     <th class="p-3 text-right">Thao tác</th>
                   </tr>
                 </thead>
@@ -2030,6 +2032,10 @@
           <div>
             <label class="block text-xs font-bold text-slate-600 mb-1">Ngày hết hạn (dd/mm/yyyy)</label>
             <input id="resModalExpiry" type="text" placeholder="VD: 30/06/2027" class="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono" />
+          </div>
+          <div class="sm:col-span-3">
+            <label class="block text-xs font-bold text-slate-600 mb-1">Địa chỉ thường trú của sinh viên (AI đọc &amp; lưu lại)</label>
+            <input id="resModalPermanentAddress" type="text" placeholder="VD: Ấp Bình Phú, Xã Bình Tịnh, Huyện Tân Trụ, Tỉnh Long An" class="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-sm" />
           </div>
         </div>
 
