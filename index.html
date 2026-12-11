@@ -7,6 +7,7 @@
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body class="text-slate-800 min-h-screen">
@@ -369,8 +370,134 @@
             </div>
 
             <div class="lg:col-span-2 space-y-4">
-              <div id="stuRegList" class="space-y-4"></div>
-              <div id="stuAgreementBox" class="space-y-3 pt-2"></div>
+              <!-- Thanh chuyển mục Cổng Sinh viên: Hồ sơ CT01 <-> Tình hình tạm trú -->
+              <div class="card-elevated p-1.5 grid grid-cols-1 sm:grid-cols-2 gap-1.5 bg-slate-100/90">
+                <button type="button" id="stuSubBtnCT01" onclick="switchStudentSubView('CT01')"
+                  class="flex items-center justify-center gap-2 py-2.5 px-3.5 rounded-xl text-xs sm:text-sm font-bold transition bg-blue-700 text-white shadow-sm">
+                  <i data-lucide="file-signature" class="w-4 h-4"></i>
+                  <span>Hồ sơ đăng ký CT01</span>
+                </button>
+                <button type="button" id="stuSubBtnResidence" onclick="switchStudentSubView('RESIDENCE')"
+                  class="flex items-center justify-center gap-2 py-2.5 px-3.5 rounded-xl text-xs sm:text-sm font-bold transition bg-white text-slate-700 hover:text-blue-800 border border-slate-200/80">
+                  <i data-lucide="scan-search" class="w-4 h-4 text-emerald-600"></i>
+                  <span>Tình hình tạm trú</span>
+                  <span id="stuResNavBadge" class="px-2 py-0.5 rounded-full text-[10.5px] font-extrabold bg-amber-100 text-amber-800">Cập nhật</span>
+                </button>
+              </div>
+
+              <!-- Phân hệ 1: Danh sách đợt hồ sơ CT01 & Thỏa thuận thay chủ hộ -->
+              <div id="stuSubPanelCT01" class="space-y-4">
+                <div id="stuRegList" class="space-y-4"></div>
+                <div id="stuAgreementBox" class="space-y-3 pt-2"></div>
+              </div>
+
+              <!-- Phân hệ 2: Mục Tình hình tạm trú & AI tự động phân tích ảnh -->
+              <div id="stuSubPanelResidence" class="hidden space-y-4">
+                <!-- Kết quả cập nhật hiện tại -->
+                <div id="stuResCurrentSummary" class="card-elevated p-5"></div>
+
+                <!-- Form khai báo & tải ảnh AI phân tích -->
+                <div class="card-elevated p-5 sm:p-6 space-y-5">
+                  <div class="border-b border-slate-100 pb-3.5">
+                    <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-blue-50 text-blue-800 text-[11px] font-bold mb-1.5">
+                      <i data-lucide="sparkles" class="w-3.5 h-3.5 text-blue-600"></i>
+                      <span>AI Tự động phân tích Phòng tạm trú &amp; Ngày hết hạn</span>
+                    </div>
+                    <h3 class="font-extrabold text-base text-slate-900">Cập nhật Tình hình Tạm trú của Sinh viên</h3>
+                    <p class="text-xs text-slate-500 mt-0.5">
+                      Vui lòng chọn đúng tình trạng tạm trú hiện tại của bạn tại Ký túc xá. Ảnh minh chứng được lưu bảo mật riêng tư 100% trong thư mục <b>TinhHinh_TamTru</b> của Ký túc xá.
+                    </p>
+                  </div>
+
+                  <div>
+                    <label class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2.5">
+                      1. Bạn đã có thông tin tạm trú tại Ký túc xá hay chưa? *
+                    </label>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <button type="button" id="stuResOptHas" onclick="selectStudentResChoice('DA_CO')"
+                        class="text-left p-4 rounded-2xl border-2 border-blue-600 bg-blue-50/70 transition flex items-start gap-3">
+                        <div class="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 mt-0.5">
+                          <i data-lucide="check-circle-2" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                          <div class="font-extrabold text-sm text-blue-950">Đã có thông tin tạm trú</div>
+                          <div class="text-xs text-slate-600 mt-0.5 leading-relaxed">Đã có thông tin tạm trú trên ứng dụng VNeID hoặc giấy thông báo CT08.</div>
+                        </div>
+                      </button>
+
+                      <button type="button" id="stuResOptNone" onclick="selectStudentResChoice('CHUA_CO')"
+                        class="text-left p-4 rounded-2xl border-2 border-slate-200 bg-white hover:border-amber-400 transition flex items-start gap-3">
+                        <div class="w-9 h-9 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0 mt-0.5">
+                          <i data-lucide="clock" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                          <div class="font-extrabold text-sm text-slate-900">Chưa có thông tin tạm trú</div>
+                          <div class="text-xs text-slate-600 mt-0.5 leading-relaxed">Chưa được cấp tạm trú hoặc đang chờ kết quả giải quyết hồ sơ.</div>
+                        </div>
+                      </button>
+                    </div>
+                  </div>
+
+                  <!-- Khối tải ảnh thông tin tạm trú (Hiển thị khi chọn ĐÃ CÓ) -->
+                  <div id="stuResUploadSection" class="space-y-3.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <label class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider">
+                        2. Tải ảnh chụp thông tin tạm trú (VNeID / Giấy CT08) *
+                      </label>
+                      <button type="button" id="btnDemoSampleVneid" onclick="useSampleVneidProofImage()"
+                        class="hidden px-3 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-[11px] font-bold transition">
+                        Dùng ảnh mẫu VNeID (Phòng A001 • 30/06/2027)
+                      </button>
+                    </div>
+
+                    <label for="stuResImageInput"
+                      class="block border-2 border-dashed border-blue-300 hover:border-blue-500 bg-slate-50/80 hover:bg-blue-50/40 rounded-2xl p-5 text-center cursor-pointer transition">
+                      <input id="stuResImageInput" type="file" accept="image/*" onchange="handleStudentResImageChange(event)" class="hidden" />
+                      <div class="w-11 h-11 rounded-2xl bg-blue-100 text-blue-700 flex items-center justify-center mx-auto mb-2.5">
+                        <i data-lucide="image-plus" class="w-5 h-5"></i>
+                      </div>
+                      <div class="text-sm font-bold text-slate-800">Bấm để chọn ảnh chụp thông tin tạm trú từ điện thoại / máy tính</div>
+                      <div class="text-xs text-slate-500 mt-1">Hỗ trợ ảnh JPG, PNG rõ nét có hiển thị Nơi tạm trú (số phòng) và Thời hạn tạm trú</div>
+                    </label>
+
+                    <div id="stuResImagePreviewWrap" class="hidden bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-2.5">
+                      <div class="flex items-center justify-between text-xs">
+                        <span class="font-bold text-emerald-800 flex items-center gap-1.5">
+                          <i data-lucide="file-image" class="w-4 h-4 text-emerald-600"></i>
+                          <span id="stuResImageFileName">Ảnh thông tin tạm trú đã chọn</span>
+                        </span>
+                        <button type="button" onclick="clearStudentResImage()" class="text-rose-600 hover:underline font-bold">Xóa chọn lại</button>
+                      </div>
+                      <img id="stuResImagePreview" alt="Xem trước ảnh tạm trú" class="max-h-72 max-w-full mx-auto rounded-xl border border-slate-200 object-contain bg-white" />
+                    </div>
+
+                    <!-- Tiến trình AI đọc ảnh -->
+                    <div id="stuResAiProgressWrap" class="hidden bg-blue-50 border border-blue-200 rounded-2xl p-3.5 space-y-2">
+                      <div class="flex items-center justify-between text-xs font-bold text-blue-900">
+                        <span id="stuResAiProgressText">AI đang quét &amp; bóc tách Phòng tạm trú, Ngày hết hạn...</span>
+                        <span id="stuResAiProgressPct" class="font-mono">0%</span>
+                      </div>
+                      <div class="w-full h-2 bg-blue-100 rounded-full overflow-hidden">
+                        <div id="stuResAiProgressBar" class="h-full bg-gradient-to-r from-blue-600 to-emerald-500 transition-all duration-200" style="width: 10%;"></div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label class="block text-xs font-bold text-slate-600 mb-1.5">Ghi chú thêm (tùy chọn)</label>
+                    <input id="stuResNoteInput" type="text" placeholder="Ghi chú thêm cho Ban Quản lý KTX nếu cần..."
+                      class="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-blue-600 outline-none" />
+                  </div>
+
+                  <div class="pt-1">
+                    <button type="button" id="btnSubmitStudentRes" onclick="submitStudentResidenceStatus()"
+                      class="w-full sm:w-auto px-6 py-3 bg-gradient-to-r from-blue-700 to-indigo-700 hover:from-blue-800 hover:to-indigo-800 text-white rounded-xl text-sm font-extrabold shadow-md shadow-blue-600/20 transition flex items-center justify-center gap-2">
+                      <i data-lucide="send" class="w-4 h-4"></i>
+                      <span>Gửi cập nhật Tình hình tạm trú</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </section>
@@ -467,6 +594,122 @@
                   </tr>
                 </thead>
                 <tbody id="regTableBody" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===== PANEL: QUẢN LÝ & THỐNG KÊ TÌNH HÌNH TẠM TRÚ (AI + GỬI MAIL ĐỀ NGHỊ / NHẮC CẬP NHẬT) ===== -->
+        <section id="tab-residence-status" class="tab-panel hidden space-y-5">
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5" id="resOverviewStats"></div>
+
+          <div class="card-elevated p-5 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3.5">
+              <div>
+                <h2 class="font-extrabold text-base text-slate-900 flex items-center gap-2">
+                  <i data-lucide="scan-search" class="w-4 h-4 text-blue-700"></i>
+                  <span>Thống kê &amp; Theo dõi Tình hình Tạm trú Sinh viên (AI Phân tích)</span>
+                </h2>
+                <p class="text-xs text-slate-500 mt-0.5">
+                  Kiểm soát sinh viên đã cập nhật tình hình tạm trú hay chưa, đã có tạm trú ở phòng mấy, ngày hết hạn và gửi Email đề nghị / nhắc cập nhật trực tuyến qua <b>tamtru.ktxhcmue.com</b>.
+                </p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <a id="btnOpenResDriveFolder" href="https://tamtru.ktxhcmue.com" target="_blank" rel="noopener"
+                  class="hidden px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 rounded-xl text-xs font-bold transition flex items-center gap-1.5">
+                  <i data-lucide="folder-lock" class="w-3.5 h-3.5 text-blue-700"></i>
+                  <span>Thư mục ảnh TinhHinh_TamTru</span>
+                </a>
+                <button type="button" onclick="loadAdminResidenceOverview(true)" class="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl flex items-center gap-1.5">
+                  <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                  <span>Tải lại</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Thanh bộ lọc đa tiêu chí -->
+            <div class="flex flex-wrap items-center justify-between gap-2.5">
+              <div class="flex flex-wrap items-center gap-2">
+                <select id="resFilterUpdated" onchange="renderAdminResidenceTable()" class="px-3 py-2 border border-slate-300 rounded-xl text-xs sm:text-sm bg-slate-50 font-medium">
+                  <option value="ALL">Tất cả trạng thái cập nhật</option>
+                  <option value="DA_CAP_NHAT">Đã cập nhật tình hình</option>
+                  <option value="CHUA_CAP_NHAT">Chưa cập nhật tình hình</option>
+                </select>
+
+                <select id="resFilterHasTemp" onchange="renderAdminResidenceTable()" class="px-3 py-2 border border-slate-300 rounded-xl text-xs sm:text-sm bg-slate-50 font-medium">
+                  <option value="ALL">Tất cả thông tin tạm trú</option>
+                  <option value="DA_CO">Đã có thông tin tạm trú</option>
+                  <option value="CHUA_CO">Chưa có thông tin tạm trú</option>
+                  <option value="CON_HAN">Còn hạn tạm trú</option>
+                  <option value="SAP_HET_HAN">Sắp hết hạn (&le; 30 ngày)</option>
+                  <option value="HET_HAN">Đã hết hạn tạm trú</option>
+                  <option value="LECH_PHONG">Phòng tạm trú khác phòng KTX</option>
+                </select>
+
+                <select id="resFilterRoom" onchange="renderAdminResidenceTable()" class="px-3 py-2 border border-slate-300 rounded-xl text-xs sm:text-sm bg-slate-50 font-medium">
+                  <option value="ALL">Tất cả phòng</option>
+                </select>
+
+                <input id="resFilterSearch" oninput="renderAdminResidenceTable()" type="text"
+                  placeholder="Tìm MSSV, tên, phòng tạm trú, ngày hết hạn..."
+                  class="px-3.5 py-2 border border-slate-300 rounded-xl text-xs sm:text-sm w-64 focus:ring-2 focus:ring-blue-600 outline-none" />
+              </div>
+
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" onclick="sendResidenceEmailsBulkUI('DE_NGHI')"
+                  class="px-3.5 py-2 bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold rounded-xl transition shadow-sm flex items-center gap-1.5">
+                  <i data-lucide="mail-plus" class="w-3.5 h-3.5"></i>
+                  <span>Gửi mail đề nghị cập nhật</span>
+                </button>
+                <button type="button" onclick="sendResidenceEmailsBulkUI('NHAC_NHO')"
+                  class="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl transition shadow-sm flex items-center gap-1.5">
+                  <i data-lucide="bell-ring" class="w-3.5 h-3.5"></i>
+                  <span>Gửi mail nhắc cập nhật</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Thanh lọc nhanh & Xuất Excel danh sách Tình hình tạm trú -->
+            <div class="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-slate-100">
+              <div class="flex flex-wrap items-center gap-1.5 text-xs">
+                <span class="text-slate-500 font-semibold mr-1">Lọc nhanh:</span>
+                <button type="button" onclick="quickFilterResidenceOverview('ALL')" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold transition">Tất cả</button>
+                <button type="button" onclick="quickFilterResidenceOverview('CHUA_CAP_NHAT')" class="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 font-bold transition">Chưa cập nhật</button>
+                <button type="button" onclick="quickFilterResidenceOverview('CHUA_CO')" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 font-bold transition">Báo chưa có tạm trú</button>
+                <button type="button" onclick="quickFilterResidenceOverview('SAP_HOAC_HET_HAN')" class="px-3 py-1.5 rounded-xl bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-200 font-bold transition">Sắp / Đã hết hạn</button>
+                <button type="button" onclick="quickFilterResidenceOverview('LECH_PHONG')" class="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 font-semibold transition">Lệch phòng</button>
+                <span id="resFilteredCountBadge" class="ml-1 px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 font-bold">0 sinh viên</span>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" onclick="sendResidenceEmailsToFilteredUnupdatedUI()"
+                  class="px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-sm transition flex items-center gap-1.5">
+                  <i data-lucide="send" class="w-3.5 h-3.5"></i>
+                  <span>Nhắc tất cả SV chưa cập nhật đang lọc</span>
+                </button>
+                <button type="button" onclick="exportResidenceStatusExcel()"
+                  class="px-3.5 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold shadow-sm transition flex items-center gap-1.5">
+                  <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>
+                  <span id="btnExportResExcelLabel">Xuất Excel theo bộ lọc</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="overflow-x-auto rounded-xl border border-slate-200/80">
+              <table class="w-full text-sm text-left border-collapse">
+                <thead>
+                  <tr class="bg-slate-50 border-b border-slate-200 text-slate-600 text-[11px] font-bold uppercase tracking-wider">
+                    <th class="p-3 w-8"><input type="checkbox" id="chkAllResTable" onchange="toggleAllResCheckboxes(this.checked)" /></th>
+                    <th class="p-3">Sinh viên / MSSV / Email</th>
+                    <th class="p-3">Phòng KTX</th>
+                    <th class="p-3">Đã cập nhật chưa</th>
+                    <th class="p-3">Thông tin tạm trú</th>
+                    <th class="p-3">Phòng tạm trú (AI)</th>
+                    <th class="p-3">Ngày hết hạn (AI)</th>
+                    <th class="p-3 text-right">Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody id="resOverviewTableBody" class="divide-y divide-slate-100"></tbody>
               </table>
             </div>
           </div>
@@ -1239,8 +1482,8 @@
                   <textarea id="cfgNoiDung" rows="2" class="w-full px-3.5 py-2 border rounded-xl text-sm"></textarea>
                 </div>
                 <div class="md:col-span-2">
-                  <label class="block text-xs font-bold text-slate-600 mb-1">Đường link Web App chính thức (gửi kèm trong Email mời ký)</label>
-                  <input id="cfgWebAppUrl" type="text" class="w-full px-3.5 py-2 border rounded-xl text-sm font-mono" />
+                  <label class="block text-xs font-bold text-blue-800 mb-1">Đường link Web App chính thức gắn trong mọi Email (Ký trực tiếp, Đăng nhập OTP &amp; Tình hình tạm trú)</label>
+                  <input id="cfgWebAppUrl" type="text" placeholder="https://tamtru.ktxhcmue.com" class="w-full px-3.5 py-2 border border-blue-300 bg-blue-50/40 rounded-xl text-sm font-mono font-semibold text-blue-900" />
                 </div>
                 <div>
                   <label class="block text-xs font-bold text-slate-600 mb-1">Tên người gửi hiển thị trên Email</label>
@@ -1277,6 +1520,18 @@
                 <div class="md:col-span-2">
                   <label class="block text-xs font-bold text-slate-600 mb-1">Tiêu đề Email thông báo trạng thái thay chủ hộ (<code class="bg-slate-100 px-1 rounded">{{PHONG}}</code>, <code class="bg-slate-100 px-1 rounded">{{TRANG_THAI}}</code>)</label>
                   <input id="cfgEmailHeadChangeSubject" type="text" class="w-full px-3.5 py-2 border rounded-xl text-sm" />
+                </div>
+                <div class="md:col-span-2">
+                  <label class="block text-xs font-bold text-slate-600 mb-1">Tiêu đề Email đề nghị sinh viên cập nhật Tình hình tạm trú</label>
+                  <input id="cfgEmailResRequestSubject" type="text" class="w-full px-3.5 py-2 border rounded-xl text-sm" />
+                </div>
+                <div class="md:col-span-2">
+                  <label class="block text-xs font-bold text-slate-600 mb-1">Tiêu đề Email nhắc nhở sinh viên cập nhật Tình hình tạm trú</label>
+                  <input id="cfgEmailResRemindSubject" type="text" class="w-full px-3.5 py-2 border rounded-xl text-sm" />
+                </div>
+                <div class="md:col-span-2">
+                  <label class="block text-xs font-bold text-slate-600 mb-1">Gemini Vision AI API Key (Tùy chọn — Để trống hệ thống vẫn tự động phân tích bằng AI Neural OCR tiếng Việt)</label>
+                  <input id="cfgGeminiApiKey" type="password" autocomplete="off" placeholder="Tùy chọn: AIzaSy... (nếu muốn kết hợp thêm Gemini 2.5 Flash Vision)" class="w-full px-3.5 py-2 border rounded-xl text-sm font-mono" />
                 </div>
                 <div>
                   <label class="block text-xs font-bold text-slate-600 mb-1">2 số đầu MSSV SV ra trường</label>
@@ -1729,6 +1984,63 @@
       <div class="px-5 py-3.5 bg-slate-50 border-t flex justify-end gap-2">
         <button type="button" onclick="closeModal('pwdModal')" class="px-4 py-2 text-xs font-semibold bg-white border rounded-xl">Hủy</button>
         <button type="button" onclick="submitChangePassword()" class="px-4 py-2 text-xs font-bold bg-blue-700 hover:bg-blue-800 text-white rounded-xl">Cập nhật</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: XEM ẢNH MINH CHỨNG TẠM TRÚ & ĐIỀU CHỈNH KẾT QUẢ PHÂN TÍCH AI -->
+  <div id="resProofModal" class="hidden fixed inset-0 bg-slate-950/55 z-40 flex items-center justify-center p-3 overflow-y-auto backdrop-blur-[1px]">
+    <div class="bg-white rounded-3xl shadow-2xl w-full max-w-2xl my-4 overflow-hidden">
+      <div class="bg-slate-900 text-white px-5 py-4 flex items-center justify-between">
+        <div>
+          <h3 class="font-extrabold text-sm sm:text-base">Chi tiết Tình hình Tạm trú &amp; Ảnh minh chứng AI</h3>
+          <p id="resModalSubHeader" class="text-xs text-blue-200 mt-0.5"></p>
+        </div>
+        <button type="button" onclick="closeModal('resProofModal')" class="text-white/80 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+      <div class="p-5 space-y-4 max-h-[82vh] overflow-y-auto text-sm">
+        <input type="hidden" id="resModalStudentId" />
+
+        <!-- Khung ảnh minh chứng từ thư mục TinhHinh_TamTru -->
+        <div id="resModalImageSection" class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 text-center space-y-2">
+          <div id="resModalImageLoading" class="text-xs text-slate-500 py-6">Đang kiểm tra ảnh minh chứng trong thư mục TinhHinh_TamTru...</div>
+          <img id="resModalImageEl" alt="Ảnh thông tin tạm trú" class="hidden max-h-80 max-w-full mx-auto rounded-xl border border-slate-300 object-contain bg-white" />
+        </div>
+
+        <div id="resModalAiBox" class="hidden bg-blue-50/80 border border-blue-200 rounded-2xl p-3.5 text-xs space-y-1">
+          <div class="font-bold text-blue-950 flex items-center justify-between">
+            <span>Văn bản AI đọc được từ ảnh:</span>
+            <span id="resModalAiSource" class="px-2 py-0.5 rounded bg-blue-100 text-blue-800 font-mono text-[10px]"></span>
+          </div>
+          <p id="resModalAiRawText" class="text-slate-700 leading-relaxed break-words"></p>
+        </div>
+
+        <div id="resModalEditSection" class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Tình trạng tạm trú</label>
+            <select id="resModalHasTemp" class="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white text-sm font-semibold">
+              <option value="DA_CO">Đã có thông tin tạm trú</option>
+              <option value="CHUA_CO">Chưa có thông tin tạm trú</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Phòng tạm trú (VD: A001)</label>
+            <input id="resModalRoom" type="text" placeholder="VD: A001" class="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono font-bold uppercase" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Ngày hết hạn (dd/mm/yyyy)</label>
+            <input id="resModalExpiry" type="text" placeholder="VD: 30/06/2027" class="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono" />
+          </div>
+        </div>
+
+        <label id="resModalSyncWrap" class="flex items-center gap-2.5 text-xs text-emerald-900 bg-emerald-50 border border-emerald-200 p-3 rounded-xl cursor-pointer font-semibold">
+          <input id="resModalSyncStu" type="checkbox" checked />
+          <span>Đồng bộ trạng thái &amp; ngày hết hạn tạm trú này sang bảng <b>Data Sinh viên</b></span>
+        </label>
+      </div>
+      <div class="px-5 py-3.5 bg-slate-50 border-t flex justify-end gap-2">
+        <button type="button" onclick="closeModal('resProofModal')" class="px-4 py-2 text-xs font-semibold bg-white border border-slate-300 rounded-xl">Đóng</button>
+        <button type="button" id="btnSaveResModal" onclick="saveAdminResidenceEdit()" class="px-5 py-2 text-xs font-bold bg-blue-700 hover:bg-blue-800 text-white rounded-xl shadow-sm">Lưu cập nhật</button>
       </div>
     </div>
   </div>

@@ -42,7 +42,13 @@
       otpTimerId: null,
       otpResendTimerId: null,
       otpRemainSec: 0,
-      otpResendSec: 0
+      otpResendSec: 0,
+      studentSubView: 'CT01',
+      stuResChoice: 'DA_CO',
+      stuResImageBase64: '',
+      studentResidenceReport: null,
+      adminResidenceItems: [],
+      residenceFolderUrl: ''
     };
 
     const STATUS_META = {
@@ -134,7 +140,10 @@
         NOI_DUNG_DE_NGHI: 'Đăng ký tạm trú tại phòng {{PHONG}} Ký túc xá Trường Đại học Sư Phạm Thành phố Hồ Chí Minh, Số 351A Lạc Long Quân, Khu phố 1, Phường Hòa Bình, TP. Hồ Chí Minh',
         DIA_DANH: 'TP. Hồ Chí Minh',
         ALLOW_STUDENT_EDIT_CONTACT: 'TRUE',
-        WEB_APP_URL: DEFAULT_GAS_EXEC_URL,
+        WEB_APP_URL: 'https://tamtru.ktxhcmue.com',
+        EMAIL_RES_REQUEST_SUBJECT: '[KTX ĐH Sư phạm TP.HCM] Đề nghị cập nhật thông tin Tình hình tạm trú trực tuyến',
+        EMAIL_RES_REMIND_SUBJECT: '[KTX ĐH Sư phạm TP.HCM] Nhắc nhở cập nhật Tình hình tạm trú tại Ký túc xá',
+        GEMINI_API_KEY: '',
         EMAIL_SENDER_NAME: 'TỔ QLSV KÝ TÚC XÁ',
         EMAIL_OTP_SUBJECT: '[KTX ĐH Sư phạm TP.HCM] Mã xác thực đăng nhập OTP Cổng Tạm trú CT01',
         EMAIL_REMIND_SUBJECT: '[KTX ĐH Sư phạm TP.HCM] Thông báo kiểm tra thông tin & ký phiếu đăng ký tạm trú CT01',
@@ -174,6 +183,48 @@
         { RegId: 'HS_261201_02', BatchId: 'DOT_261201', BatchName: 'Đợt đăng ký tạm trú HK1 (2026-2027)', StudentId: 'SV_03', Mssv: '50.01.103.045', FullName: 'Lê Quốc Bảo', Dob: '14/09/2006', Gender: 'Nam', Cccd: '079206003421', Phone: '0908112233', Email: 'sinhvien03@gmail.com', Room: 'E303', RegType: 'THANH_VIEN', HeadName: 'Trần Minh Khôi', HeadCccd: '079204005112', HeadRelation: 'Bạn', Status: 'DA_GUI', HasSignature: true, SignatureDataUrl: '', SignedAt: '10/12/2026 09:15:00', SubmittedAt: '10/12/2026 09:15:00', StaffNote: '', PdfUrl: '' }
       ],
       headChanges: [],
+      residenceReports: [
+        {
+          ReportId: 'TT_261201',
+          StudentId: 'SV_02',
+          Mssv: '49.01.104.018',
+          FullName: 'Đàng Nữ Hoàng Phương',
+          Cccd: '058305000606',
+          Email: 'sinhvien02@gmail.com',
+          CurrentRoom: 'A002',
+          HasTempRes: 'DA_CO',
+          DetectedRoom: 'A002',
+          DetectedExpiry: '30/06/2027',
+          AiRawText: 'Thông tin cư trú VNeID - Nơi tạm trú: Phòng A002 KTX Trường ĐH Sư phạm TP.HCM, 351A Lạc Long Quân. Thời hạn tạm trú đến ngày: 30/06/2027.',
+          AiSource: 'NEURAL_OCR_AI',
+          ImageDataUrl: '',
+          HasImage: false,
+          StudentNote: 'Đã đăng ký chủ hộ phòng A002',
+          RemindCount: 0,
+          LastRemindAt: '',
+          UpdatedAt: '10/12/2026 14:20:00'
+        },
+        {
+          ReportId: 'TT_261202',
+          StudentId: 'SV_03',
+          Mssv: '50.01.103.045',
+          FullName: 'Lê Quốc Bảo',
+          Cccd: '079206003421',
+          Email: 'sinhvien03@gmail.com',
+          CurrentRoom: 'E303',
+          HasTempRes: 'CHUA_CO',
+          DetectedRoom: '',
+          DetectedExpiry: '',
+          AiRawText: '',
+          AiSource: '',
+          ImageDataUrl: '',
+          HasImage: false,
+          StudentNote: 'Em mới nộp hồ sơ đợt HK1',
+          RemindCount: 1,
+          LastRemindAt: '10/12/2026 09:00:00',
+          UpdatedAt: '10/12/2026 15:05:00'
+        }
+      ],
       users: [
         { Username: 'admin', FullName: 'Quản trị viên KTX Trường ĐH Sư phạm TP.HCM', Role: 'ADMIN', Status: 'ACTIVE', LastLogin: '11/12/2026 08:45:00' },
         { Username: 'chuyenvien', FullName: 'Chuyên viên Quản lý Hồ sơ KTX', Role: 'STAFF', Status: 'ACTIVE', LastLogin: '10/12/2026 16:20:00' }
@@ -298,7 +349,121 @@
             if (fnName === 'apiGetStudentPortal') {
               const stu = DEMO_DB.students.find(s => s.StudentId === (STATE.user && STATE.user.studentId)) || DEMO_DB.students[0];
               const regs = DEMO_DB.registrations.filter(r => r.StudentId === stu.StudentId);
-              return resolve({ ok: true, student: stu, registrations: regs, agreements: [], config: { ...DEMO_DB.config } });
+              const rep = DEMO_DB.residenceReports.find(r => r.StudentId === stu.StudentId) || null;
+              return resolve({ ok: true, student: stu, registrations: regs, agreements: [], residenceReport: rep, config: { ...DEMO_DB.config } });
+            }
+            if (fnName === 'apiGetStudentResidenceStatus') {
+              const stu = DEMO_DB.students.find(s => s.StudentId === (STATE.user && STATE.user.studentId)) || DEMO_DB.students[0];
+              const rep = DEMO_DB.residenceReports.find(r => r.StudentId === stu.StudentId) || null;
+              return resolve({ ok: true, student: stu, report: rep });
+            }
+            if (fnName === 'apiStudentSubmitResidenceStatus') {
+              const p = args[1] || {};
+              const stu = DEMO_DB.students.find(s => s.StudentId === (STATE.user && STATE.user.studentId)) || DEMO_DB.students[0];
+              const hasTemp = String(p.hasTempRes || '').toUpperCase() === 'DA_CO' ? 'DA_CO' : 'CHUA_CO';
+              let detRoom = '', detExp = '', rawSum = '';
+              if (hasTemp === 'DA_CO') {
+                const parsed = parseClientResidenceOcrText(p.clientOcrText || '', stu.Room, stu.Dob);
+                detRoom = parsed.room || stu.Room || 'A001';
+                detExp = parsed.expiry || '30/06/2027';
+                rawSum = (p.clientOcrText || '').replace(/\s+/g, ' ').trim().slice(0, 260) || ('Ảnh tạm trú KTX • Phòng ' + detRoom + ' • Hạn ' + detExp);
+              }
+              const rec = {
+                ReportId: 'TT_' + Date.now(),
+                StudentId: stu.StudentId,
+                Mssv: stu.Mssv,
+                FullName: stu.FullName,
+                Cccd: stu.Cccd,
+                Email: stu.Email,
+                CurrentRoom: stu.Room,
+                HasTempRes: hasTemp,
+                DetectedRoom: detRoom,
+                DetectedExpiry: detExp,
+                AiRawText: rawSum,
+                AiSource: 'NEURAL_OCR_AI',
+                ImageDataUrl: hasTemp === 'DA_CO' ? (p.imageBase64 || '') : '',
+                HasImage: hasTemp === 'DA_CO' && Boolean(p.imageBase64),
+                StudentNote: p.studentNote || '',
+                RemindCount: 0,
+                LastRemindAt: '',
+                UpdatedAt: demoNow()
+              };
+              const idx = DEMO_DB.residenceReports.findIndex(r => r.StudentId === stu.StudentId);
+              if (idx >= 0) DEMO_DB.residenceReports[idx] = { ...DEMO_DB.residenceReports[idx], ...rec };
+              else DEMO_DB.residenceReports.push(rec);
+              return resolve({
+                ok: true,
+                report: rec,
+                message: hasTemp === 'DA_CO'
+                  ? ('Đã lưu ảnh vào thư mục TinhHinh_TamTru & AI phân tích: Phòng ' + detRoom + ' • Hết hạn ' + detExp)
+                  : 'Đã cập nhật tình trạng: Chưa có thông tin tạm trú.'
+              });
+            }
+            if (fnName === 'apiGetAdminResidenceOverview') {
+              const items = DEMO_DB.students.map(s => {
+                const rep = DEMO_DB.residenceReports.find(r => r.StudentId === s.StudentId) || null;
+                const isUpd = Boolean(rep && rep.HasTempRes);
+                const hasT = isUpd ? rep.HasTempRes : '';
+                const dRoom = rep ? (rep.DetectedRoom || '') : '';
+                const dExp = rep ? (rep.DetectedExpiry || '') : '';
+                const expState = computeClientExpiryState(hasT, dExp);
+                const mismatch = Boolean(hasT === 'DA_CO' && dRoom && s.Room && dRoom.toUpperCase() !== s.Room.toUpperCase());
+                return {
+                  StudentId: s.StudentId, Mssv: s.Mssv, FullName: s.FullName, Dob: s.Dob, Gender: s.Gender,
+                  Cccd: s.Cccd, Phone: s.Phone, Email: s.Email, CurrentRoom: s.Room,
+                  DataSvTempStatus: s.TempResStatus || '', DataSvTempExpiry: s.TempResExpiry || '',
+                  IsUpdated: isUpd, HasTempRes: hasT, DetectedRoom: dRoom, DetectedExpiry: dExp,
+                  ExpiryState: expState, RoomMismatch: mismatch,
+                  AiRawText: rep ? (rep.AiRawText || '') : '', AiSource: rep ? (rep.AiSource || '') : '',
+                  HasImage: Boolean(rep && (rep.HasImage || rep.ImageDataUrl)),
+                  StudentNote: rep ? (rep.StudentNote || '') : '',
+                  RemindCount: rep ? Number(rep.RemindCount || 0) : 0,
+                  LastRemindAt: rep ? (rep.LastRemindAt || '') : '',
+                  UpdatedAt: rep ? (rep.UpdatedAt || '') : ''
+                };
+              });
+              return resolve({ ok: true, folderUrl: '', items });
+            }
+            if (fnName === 'apiGetResidenceReportImage') {
+              const sid = String(args[1] || '');
+              const rep = DEMO_DB.residenceReports.find(r => r.StudentId === sid);
+              if (rep && rep.ImageDataUrl) return resolve({ ok: true, dataUrl: rep.ImageDataUrl, fileName: 'TamTru_' + sid + '.jpg' });
+              return resolve({ ok: false, message: 'Hồ sơ mẫu này chưa đính kèm file ảnh thực tế.' });
+            }
+            if (fnName === 'apiAdminUpdateResidenceReport') {
+              const p = args[1] || {};
+              const stu = DEMO_DB.students.find(s => s.StudentId === p.studentId);
+              if (!stu) return resolve({ ok: false, message: 'Không tìm thấy sinh viên.' });
+              let rep = DEMO_DB.residenceReports.find(r => r.StudentId === stu.StudentId);
+              if (!rep) {
+                rep = { ReportId: 'TT_' + Date.now(), StudentId: stu.StudentId, Mssv: stu.Mssv, FullName: stu.FullName, Cccd: stu.Cccd, Email: stu.Email, CurrentRoom: stu.Room, RemindCount: 0, LastRemindAt: '' };
+                DEMO_DB.residenceReports.push(rep);
+              }
+              rep.HasTempRes = p.hasTempRes || 'DA_CO';
+              rep.DetectedRoom = String(p.detectedRoom || '').toUpperCase();
+              rep.DetectedExpiry = p.detectedExpiry || '';
+              rep.UpdatedAt = demoNow();
+              if (p.syncToStudent) {
+                stu.TempResStatus = rep.HasTempRes === 'DA_CO' ? 'Đăng ký tạm trú thành công' : '';
+                stu.TempResExpiry = rep.HasTempRes === 'DA_CO' ? rep.DetectedExpiry : '';
+              }
+              return resolve({ ok: true, message: 'Đã cập nhật thông tin tình hình tạm trú của ' + stu.FullName + '.' });
+            }
+            if (fnName === 'apiSendResidenceUpdateEmails') {
+              const p = args[1] || {};
+              const ids = new Set(p.studentIds || []);
+              const nowStr = demoNow();
+              DEMO_DB.students.filter(s => ids.has(s.StudentId)).forEach(s => {
+                let rep = DEMO_DB.residenceReports.find(r => r.StudentId === s.StudentId);
+                if (!rep) {
+                  rep = { ReportId: 'TT_' + Date.now(), StudentId: s.StudentId, Mssv: s.Mssv, FullName: s.FullName, Cccd: s.Cccd, Email: s.Email, CurrentRoom: s.Room, HasTempRes: '', RemindCount: 0, UpdatedAt: '' };
+                  DEMO_DB.residenceReports.push(rep);
+                }
+                rep.RemindCount = Number(rep.RemindCount || 0) + 1;
+                rep.LastRemindAt = nowStr;
+              });
+              const actTxt = p.mode === 'NHAC_NHO' ? 'nhắc cập nhật' : 'đề nghị cập nhật';
+              return resolve({ ok: true, sent: ids.size, message: 'Đã gửi ' + ids.size + ' email ' + actTxt + ' Tình hình tạm trú (kèm link https://tamtru.ktxhcmue.com).' });
             }
             if (fnName === 'apiStudentUpdateContact') {
               const stu = DEMO_DB.students.find(s => s.StudentId === (STATE.user && STATE.user.studentId)) || DEMO_DB.students[0];
@@ -998,6 +1163,7 @@
             title: 'Nghiệp vụ Hồ sơ',
             items: [
               { id: 'review', label: 'Duyệt hồ sơ CT01', icon: 'check-square' },
+              { id: 'residence-status', label: 'Tình hình tạm trú', icon: 'scan-search' },
               { id: 'batches', label: 'Tạo & Xuất CT01', icon: 'folder-plus' },
               { id: 'extend', label: 'Gia hạn tạm trú', icon: 'calendar-plus' },
               { id: 'delete-temp', label: 'Xóa tạm trú ra trường', icon: 'user-minus' },
@@ -1017,6 +1183,7 @@
             title: 'Nghiệp vụ Hồ sơ',
             items: [
               { id: 'review', label: 'Duyệt hồ sơ CT01', icon: 'check-square' },
+              { id: 'residence-status', label: 'Tình hình tạm trú', icon: 'scan-search' },
               { id: 'batches', label: 'Tạo & Xuất CT01', icon: 'folder-plus' },
               { id: 'extend', label: 'Gia hạn tạm trú', icon: 'calendar-plus' },
               { id: 'delete-temp', label: 'Xóa tạm trú ra trường', icon: 'user-minus' },
@@ -1069,13 +1236,25 @@
 
       refreshIcons();
 
+      let requestedUrlTab = '';
+      try { requestedUrlTab = new URLSearchParams(window.location.search || '').get('tab') || ''; } catch (e) {}
+
       if (isStudent && portalBootstrap && portalBootstrap.ok) {
         STATE.activeTabId = 'student-portal';
         document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
         document.getElementById('tab-student-portal').classList.remove('hidden');
         renderStudentPortalData(portalBootstrap);
+        if (requestedUrlTab === 'residence-status') {
+          switchStudentSubView('RESIDENCE');
+        }
       } else if (flatTabs.length > 0) {
-        switchTab(flatTabs[0].id);
+        const targetTab = (requestedUrlTab && flatTabs.some(t => t.id === requestedUrlTab))
+          ? requestedUrlTab
+          : flatTabs[0].id;
+        switchTab(targetTab);
+        if (isStudent && requestedUrlTab === 'residence-status') {
+          switchStudentSubView('RESIDENCE');
+        }
       }
       startAutoRefreshTimer();
     }
@@ -1091,6 +1270,7 @@
       if (btn) btn.classList.add('active');
 
       if (tabId === 'student-portal') loadStudentPortal();
+      if (tabId === 'residence-status') { loadRoomList(); loadAdminResidenceOverview(); }
       if (tabId === 'review') { loadRoomList(); loadBatches().then(loadRegistrations); }
       if (tabId === 'batches') { loadRoomList(); loadStudents(); loadRooms(); loadBatches(); }
       if (tabId === 'extend') { loadRoomList(); loadStudents().then(() => { renderExtendStudentPicker(); renderExtendRoomPicker(); }); loadRooms(); loadBatches().then(renderExtendBatchesList); }
@@ -1200,6 +1380,9 @@
       if (!res || !res.student) return;
       const s = res.student;
       STATE.config = res.config || STATE.config;
+      STATE.studentProfile = s;
+      STATE.studentResidenceReport = res.residenceReport || null;
+      renderStudentResidenceSection();
 
       document.getElementById('stuProfileCard').innerHTML = `
         <div class="flex justify-between py-2 border-b border-slate-100"><span class="text-slate-500">MSSV:</span><span class="font-mono font-extrabold text-slate-900">${esc(s.Mssv || '-')}</span></div>
@@ -1529,6 +1712,7 @@
             ${canSign ? `<button type="button" onclick="openSignModal('${r.RegId}', 'DIRECT_EMAIL')" class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-bold">Ký tên &amp; Gửi hồ sơ ngay</button>` : ''}
             ${canRecall ? `<button type="button" onclick="directRecallUI('${r.RegId}', '${esc(sigToken)}')" class="px-4 py-2.5 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-sm font-bold">Thu hồi để ký lại</button>` : ''}
             <button type="button" onclick="openCT01Preview('${r.RegId}')" class="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-sm font-semibold">Xem trước Mẫu CT01</button>
+            <button type="button" onclick="exitDirectSignToPortal()" class="px-4 py-2.5 bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 rounded-xl text-sm font-bold">Cổng SV &amp; Tình hình tạm trú</button>
             ${r.PdfUrl ? `<a href="${esc(r.PdfUrl)}" target="_blank" class="px-4 py-2.5 bg-blue-600 text-white rounded-xl text-sm font-bold">Tải PDF cá nhân</a>` : ''}
           </div>
         `;
@@ -3119,7 +3303,10 @@
         document.getElementById('cfgDiaDanh').value = c.DIA_DANH || '';
         document.getElementById('cfgNoiDung').value = c.NOI_DUNG_DE_NGHI || '';
         document.getElementById('cfgAllowEdit').value = c.ALLOW_STUDENT_EDIT_CONTACT || 'TRUE';
-        document.getElementById('cfgWebAppUrl').value = c.WEB_APP_URL || '';
+        const rawWebUrl = String(c.WEB_APP_URL || '').trim();
+        document.getElementById('cfgWebAppUrl').value = (!rawWebUrl || rawWebUrl.includes('script.google.com/macros/s/'))
+          ? 'https://tamtru.ktxhcmue.com'
+          : rawWebUrl;
         document.getElementById('cfgEmailSenderName').value = c.EMAIL_SENDER_NAME || '';
         document.getElementById('cfgEmailOtpSubject').value = c.EMAIL_OTP_SUBJECT || '[KTX ĐH Sư phạm TP.HCM] Mã xác thực đăng nhập OTP Cổng Tạm trú CT01';
         document.getElementById('cfgEmailRemindSubject').value = c.EMAIL_REMIND_SUBJECT || '';
@@ -3129,6 +3316,9 @@
         document.getElementById('cfgEmailTempStatusSubject').value = c.EMAIL_TEMP_STATUS_SUBJECT || '';
         document.getElementById('cfgEmailAgreementSubject').value = c.EMAIL_AGREEMENT_SIGN_SUBJECT || '';
         document.getElementById('cfgEmailHeadChangeSubject').value = c.EMAIL_HEAD_CHANGE_STATUS_SUBJECT || '';
+        document.getElementById('cfgEmailResRequestSubject').value = c.EMAIL_RES_REQUEST_SUBJECT || '[KTX ĐH Sư phạm TP.HCM] Đề nghị cập nhật thông tin Tình hình tạm trú trực tuyến';
+        document.getElementById('cfgEmailResRemindSubject').value = c.EMAIL_RES_REMIND_SUBJECT || '[KTX ĐH Sư phạm TP.HCM] Nhắc nhở cập nhật Tình hình tạm trú tại Ký túc xá';
+        document.getElementById('cfgGeminiApiKey').value = c.GEMINI_API_KEY || '';
         document.getElementById('cfgGraduatingPrefix').value = c.GRADUATING_MSSV_PREFIX || '49';
         document.getElementById('cfgAutoEmail').value = c.AUTO_EMAIL_NOTIFY || 'TRUE';
         document.getElementById('cfgBqlHoTen').value = c.BQL_HO_TEN || '';
@@ -3161,6 +3351,9 @@
           EMAIL_TEMP_STATUS_SUBJECT: document.getElementById('cfgEmailTempStatusSubject').value.trim(),
           EMAIL_AGREEMENT_SIGN_SUBJECT: document.getElementById('cfgEmailAgreementSubject').value.trim(),
           EMAIL_HEAD_CHANGE_STATUS_SUBJECT: document.getElementById('cfgEmailHeadChangeSubject').value.trim(),
+          EMAIL_RES_REQUEST_SUBJECT: document.getElementById('cfgEmailResRequestSubject').value.trim(),
+          EMAIL_RES_REMIND_SUBJECT: document.getElementById('cfgEmailResRemindSubject').value.trim(),
+          GEMINI_API_KEY: document.getElementById('cfgGeminiApiKey').value.trim(),
           GRADUATING_MSSV_PREFIX: document.getElementById('cfgGraduatingPrefix').value.trim() || '49',
           AUTO_EMAIL_NOTIFY: document.getElementById('cfgAutoEmail').value,
           BQL_HO_TEN: document.getElementById('cfgBqlHoTen').value.trim(),
@@ -3596,6 +3789,7 @@
       try {
         if (isManual) showLoading('Đang làm mới dữ liệu...');
         if (tabId === 'student-portal') await loadStudentPortal();
+        else if (tabId === 'residence-status') { await loadRoomList(); await loadAdminResidenceOverview(false); }
         else if (tabId === 'review') { await loadRoomList(); await loadBatches(); await loadRegistrations(); }
         else if (tabId === 'batches') { await loadRoomList(); await loadStudents(); await loadRooms(); await loadBatches(); }
         else if (tabId === 'extend') { await loadRoomList(); await loadStudents(); await loadRooms(); await loadBatches(); renderExtendStudentPicker(); renderExtendRoomPicker(); renderExtendBatchesList(); }
@@ -4118,4 +4312,842 @@
         const sel = document.getElementById('filterRegBatch');
         if (sel) { sel.value = batchId; loadRegistrations(); }
       }, 250);
+    }
+
+
+    // =========================================================================
+    // PHÂN HỆ MỚI: TÌNH HÌNH TẠM TRÚ SINH VIÊN, AI PHÂN TÍCH ẢNH & THỐNG KÊ ADMIN
+    // =========================================================================
+    function exitDirectSignToPortal() {
+      try {
+        const cleanUrl = window.location.origin && window.location.origin !== 'null'
+          ? (window.location.origin + window.location.pathname + '?tab=residence-status')
+          : '?tab=residence-status';
+        window.history.replaceState({}, '', cleanUrl);
+      } catch (e) {}
+      document.getElementById('directSignView').classList.add('hidden');
+      if (STATE.token && STATE.user) {
+        document.getElementById('appView').classList.remove('hidden');
+        if (STATE.user.role === 'STUDENT') switchStudentSubView('RESIDENCE');
+      } else {
+        document.getElementById('loginView').classList.remove('hidden');
+      }
+    }
+
+    function switchStudentSubView(subView) {
+      const isRes = subView === 'RESIDENCE';
+      STATE.studentSubView = isRes ? 'RESIDENCE' : 'CT01';
+      const pCt01 = document.getElementById('stuSubPanelCT01');
+      const pRes = document.getElementById('stuSubPanelResidence');
+      const bCt01 = document.getElementById('stuSubBtnCT01');
+      const bRes = document.getElementById('stuSubBtnResidence');
+      if (pCt01) pCt01.classList.toggle('hidden', isRes);
+      if (pRes) pRes.classList.toggle('hidden', !isRes);
+      if (bCt01) {
+        bCt01.className = !isRes
+          ? 'flex items-center justify-center gap-2 py-2.5 px-3.5 rounded-xl text-xs sm:text-sm font-bold transition bg-blue-700 text-white shadow-sm'
+          : 'flex items-center justify-center gap-2 py-2.5 px-3.5 rounded-xl text-xs sm:text-sm font-bold transition bg-white text-slate-700 hover:text-blue-800 border border-slate-200/80';
+      }
+      if (bRes) {
+        bRes.className = isRes
+          ? 'flex items-center justify-center gap-2 py-2.5 px-3.5 rounded-xl text-xs sm:text-sm font-bold transition bg-blue-700 text-white shadow-sm'
+          : 'flex items-center justify-center gap-2 py-2.5 px-3.5 rounded-xl text-xs sm:text-sm font-bold transition bg-white text-slate-700 hover:text-blue-800 border border-slate-200/80';
+      }
+      if (isRes) {
+        const demoBtn = document.getElementById('btnDemoSampleVneid');
+        if (demoBtn) demoBtn.classList.toggle('hidden', !(STATE.isPreviewDemo || isIsolatedPreviewEnvironment()));
+        renderStudentResidenceSection();
+      }
+      refreshIcons();
+    }
+
+    function selectStudentResChoice(choice) {
+      const isHas = choice === 'DA_CO';
+      STATE.stuResChoice = isHas ? 'DA_CO' : 'CHUA_CO';
+      const btnHas = document.getElementById('stuResOptHas');
+      const btnNone = document.getElementById('stuResOptNone');
+      const upSec = document.getElementById('stuResUploadSection');
+      if (btnHas) {
+        btnHas.className = isHas
+          ? 'text-left p-4 rounded-2xl border-2 border-blue-600 bg-blue-50/70 transition flex items-start gap-3 shadow-sm'
+          : 'text-left p-4 rounded-2xl border-2 border-slate-200 bg-white hover:border-blue-300 transition flex items-start gap-3';
+      }
+      if (btnNone) {
+        btnNone.className = !isHas
+          ? 'text-left p-4 rounded-2xl border-2 border-amber-500 bg-amber-50/70 transition flex items-start gap-3 shadow-sm'
+          : 'text-left p-4 rounded-2xl border-2 border-slate-200 bg-white hover:border-amber-300 transition flex items-start gap-3';
+      }
+      if (upSec) upSec.classList.toggle('hidden', !isHas);
+    }
+
+    function computeClientExpiryState(hasTempRes, expiryStr) {
+      if (hasTempRes !== 'DA_CO' || !expiryStr) return '';
+      const m = String(expiryStr).match(/^(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](20\d{2})$/);
+      if (!m) return '';
+      const dd = parseInt(m[1], 10), mm = parseInt(m[2], 10), yyyy = parseInt(m[3], 10);
+      const expTime = new Date(yyyy, mm - 1, dd, 23, 59, 59).getTime();
+      const nowTime = Date.now();
+      if (expTime < nowTime) return 'HET_HAN';
+      if (expTime <= nowTime + 30 * 86400 * 1000) return 'SAP_HET_HAN';
+      return 'CON_HAN';
+    }
+
+    function renderExpiryBadgeHtml(hasTempRes, expiryStr) {
+      if (hasTempRes !== 'DA_CO') return '<span class="text-slate-400">-</span>';
+      if (!expiryStr) return '<span class="text-xs text-amber-700 font-semibold">Chưa rõ ngày</span>';
+      const st = computeClientExpiryState(hasTempRes, expiryStr);
+      if (st === 'HET_HAN') {
+        return `<div class="font-mono font-extrabold text-rose-700">${esc(expiryStr)}</div><span class="inline-block mt-0.5 px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-rose-100 text-rose-800">Đã hết hạn</span>`;
+      }
+      if (st === 'SAP_HET_HAN') {
+        return `<div class="font-mono font-extrabold text-amber-700">${esc(expiryStr)}</div><span class="inline-block mt-0.5 px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-amber-100 text-amber-900">Sắp hết hạn</span>`;
+      }
+      return `<div class="font-mono font-extrabold text-emerald-700">${esc(expiryStr)}</div><span class="inline-block mt-0.5 px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-emerald-100 text-emerald-800">Còn hạn</span>`;
+    }
+
+    function renderStudentResidenceSection() {
+      const rep = STATE.studentResidenceReport;
+      const badge = document.getElementById('stuResNavBadge');
+      const box = document.getElementById('stuResCurrentSummary');
+      const demoBtn = document.getElementById('btnDemoSampleVneid');
+      if (demoBtn) demoBtn.classList.toggle('hidden', !(STATE.isPreviewDemo || isIsolatedPreviewEnvironment()));
+
+      if (!rep || !rep.HasTempRes) {
+        if (badge) {
+          badge.textContent = 'Chưa cập nhật';
+          badge.className = 'px-2 py-0.5 rounded-full text-[10.5px] font-extrabold bg-amber-100 text-amber-800';
+        }
+        if (box) {
+          box.innerHTML = `
+            <div class="flex items-start gap-3.5 text-amber-900 bg-amber-50/90 border border-amber-200 rounded-2xl p-4">
+              <div class="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0">
+                <i data-lucide="alert-circle" class="w-5 h-5"></i>
+              </div>
+              <div class="text-xs sm:text-sm space-y-1">
+                <div class="font-extrabold text-amber-950">Bạn chưa cập nhật Tình hình tạm trú</div>
+                <p class="text-xs text-amber-800 leading-relaxed">
+                  Hãy chọn <b>Đã có thông tin tạm trú</b> (và tải ảnh chụp màn hình VNeID / giấy CT08 để AI tự phân tích số phòng &amp; ngày hết hạn) hoặc chọn <b>Chưa có thông tin tạm trú</b> rồi bấm Gửi ở bên dưới.
+                </p>
+              </div>
+            </div>
+          `;
+        }
+        refreshIcons();
+        return;
+      }
+
+      const isHas = rep.HasTempRes === 'DA_CO';
+      if (badge) {
+        badge.textContent = isHas ? ('Đã có • ' + (rep.DetectedRoom || 'Đã lưu')) : 'Chưa có TT';
+        badge.className = isHas
+          ? 'px-2 py-0.5 rounded-full text-[10.5px] font-extrabold bg-emerald-100 text-emerald-800'
+          : 'px-2 py-0.5 rounded-full text-[10.5px] font-extrabold bg-rose-100 text-rose-800';
+      }
+
+      if (box) {
+        if (isHas) {
+          const stuRoom = (STATE.studentProfile && STATE.studentProfile.Room) || '';
+          const mismatch = Boolean(rep.DetectedRoom && stuRoom && rep.DetectedRoom.toUpperCase() !== stuRoom.toUpperCase());
+          box.innerHTML = `
+            <div class="space-y-3.5">
+              <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                <div class="flex items-center gap-2">
+                  <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+                  <span class="font-extrabold text-sm text-slate-900">Kết quả AI Phân tích Tình hình Tạm trú đã lưu</span>
+                </div>
+                <span class="text-xs text-slate-500">Cập nhật lúc: <b>${esc(rep.UpdatedAt || '-')}</b></span>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div class="p-3.5 rounded-2xl bg-emerald-50/80 border border-emerald-200">
+                  <div class="text-[11px] font-bold text-emerald-700 uppercase">Trạng thái</div>
+                  <div class="text-sm font-extrabold text-emerald-950 mt-1">Đã có thông tin tạm trú</div>
+                </div>
+                <div class="p-3.5 rounded-2xl bg-blue-50/80 border border-blue-200">
+                  <div class="text-[11px] font-bold text-blue-700 uppercase">Phòng tạm trú (AI phân tích)</div>
+                  <div class="text-lg font-extrabold font-mono text-blue-950 mt-0.5">${esc(rep.DetectedRoom || 'Đang đối chiếu')}</div>
+                  ${mismatch ? `<div class="text-[11px] text-rose-700 font-bold mt-0.5">Khác phòng KTX hiện tại (${esc(stuRoom)})</div>` : ''}
+                </div>
+                <div class="p-3.5 rounded-2xl bg-indigo-50/80 border border-indigo-200">
+                  <div class="text-[11px] font-bold text-indigo-700 uppercase">Ngày hết hạn tạm trú</div>
+                  <div class="mt-0.5">${renderExpiryBadgeHtml('DA_CO', rep.DetectedExpiry)}</div>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-slate-500">
+                <span>${rep.StudentNote ? ('Ghi chú của bạn: ' + esc(rep.StudentNote)) : 'Nếu thông tin tạm trú thay đổi hoặc mới gia hạn, bạn có thể tải ảnh mới lên bên dưới để cập nhật lại.'}</span>
+                ${rep.HasImage ? `<button type="button" onclick="openStudentOwnProofModal()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold">Xem ảnh đã tải lên</button>` : ''}
+              </div>
+            </div>
+          `;
+        } else {
+          box.innerHTML = `
+            <div class="flex flex-wrap items-center justify-between gap-3 bg-rose-50/80 border border-rose-200 rounded-2xl p-4">
+              <div class="space-y-1">
+                <div class="font-extrabold text-sm text-rose-950">Đã ghi nhận: Chưa có thông tin tạm trú</div>
+                <div class="text-xs text-rose-800">Cập nhật gần nhất: <b>${esc(rep.UpdatedAt || '-')}</b> ${rep.StudentNote ? ('• Ghi chú: ' + esc(rep.StudentNote)) : ''}</div>
+                <div class="text-xs text-slate-600">Khi bạn có thông tin tạm trú trên VNeID hoặc giấy CT08, hãy chọn <b>"Đã có thông tin tạm trú"</b> bên dưới và tải ảnh lên.</div>
+              </div>
+            </div>
+          `;
+        }
+      }
+      refreshIcons();
+    }
+
+    function compressResidenceImageToDataUrl(file, maxDim = 1450) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Không thể đọc tệp hình ảnh đã chọn.'));
+        reader.onload = (ev) => {
+          const img = new Image();
+          img.onerror = () => reject(new Error('Định dạng ảnh không hợp lệ. Vui lòng chọn ảnh JPG hoặc PNG.'));
+          img.onload = () => {
+            const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+            const w = Math.max(1, Math.round(img.width * scale));
+            const h = Math.max(1, Math.round(img.height * scale));
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, w, h);
+            ctx.drawImage(img, 0, 0, w, h);
+            resolve(canvas.toDataURL('image/jpeg', 0.86));
+          };
+          img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function handleStudentResImageChange(e) {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      try {
+        showLoading('Đang tối ưu độ nét ảnh thông tin tạm trú...');
+        const compressedDataUrl = await compressResidenceImageToDataUrl(file);
+        STATE.stuResImageBase64 = compressedDataUrl;
+        document.getElementById('stuResImageFileName').textContent = file.name;
+        document.getElementById('stuResImagePreview').src = compressedDataUrl;
+        document.getElementById('stuResImagePreviewWrap').classList.remove('hidden');
+        refreshIcons();
+      } catch (err) {
+        toast(err.message, 'error');
+      } finally {
+        hideLoading();
+      }
+    }
+
+    function clearStudentResImage() {
+      STATE.stuResImageBase64 = '';
+      const inp = document.getElementById('stuResImageInput');
+      if (inp) inp.value = '';
+      document.getElementById('stuResImagePreview').src = '';
+      document.getElementById('stuResImagePreviewWrap').classList.add('hidden');
+      document.getElementById('stuResAiProgressWrap').classList.add('hidden');
+    }
+
+    function useSampleVneidProofImage() {
+      const c = document.createElement('canvas');
+      c.width = 920;
+      c.height = 540;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, c.width, c.height);
+      ctx.fillStyle = '#991b1b';
+      ctx.fillRect(0, 0, c.width, 76);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 26px Arial, sans-serif';
+      ctx.fillText('VNeID - THÔNG TIN CƯ TRÚ CÔNG DÂN', 32, 48);
+
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 24px Arial, sans-serif';
+      const stuName = (STATE.studentProfile && STATE.studentProfile.FullName) || 'NGUYỄN HỒ THẢO CHI';
+      ctx.fillText('Họ và tên: ' + stuName, 36, 135);
+      ctx.font = '22px Arial, sans-serif';
+      ctx.fillText('Nơi tạm trú: Phòng A001 Ký túc xá Trường ĐH Sư phạm TP.HCM,', 36, 195);
+      ctx.fillText('Số 351A Lạc Long Quân, Phường Hòa Bình, TP. Hồ Chí Minh', 36, 235);
+      ctx.font = 'bold 25px Arial, sans-serif';
+      ctx.fillStyle = '#1e3a8a';
+      ctx.fillText('Mã phòng tạm trú: Phòng A001', 36, 305);
+      ctx.fillStyle = '#047857';
+      ctx.fillText('Thời hạn tạm trú đến ngày: 30/06/2027', 36, 365);
+      ctx.fillStyle = '#64748b';
+      ctx.font = '18px Arial, sans-serif';
+      ctx.fillText('Trạng thái: Đang tạm trú hợp pháp tại Ký túc xá', 36, 435);
+
+      const dataUrl = c.toDataURL('image/jpeg', 0.92);
+      STATE.stuResImageBase64 = dataUrl;
+      selectStudentResChoice('DA_CO');
+      document.getElementById('stuResImageFileName').textContent = 'Anh_VNeID_TamTru_Phong_A001.jpg';
+      document.getElementById('stuResImagePreview').src = dataUrl;
+      document.getElementById('stuResImagePreviewWrap').classList.remove('hidden');
+      toast('Đã nạp ảnh chụp VNeID mẫu (Phòng A001 - Hạn 30/06/2027). Bấm "Gửi cập nhật Tình hình tạm trú" để AI phân tích!');
+      refreshIcons();
+    }
+
+    function parseClientResidenceOcrText(rawText, fallbackRoom = '', studentDob = '') {
+      const text = String(rawText || '').replace(/\r/g, '\n');
+      if (!text.trim()) return { room: '', expiry: '' };
+      const fixDigits = (code) => {
+        const clean = String(code || '').toUpperCase().replace(/\s+/g, '');
+        if (!clean) return '';
+        return clean.charAt(0) + clean.slice(1).replace(/O/g, '0').replace(/I/g, '1').replace(/L/g, '1').replace(/S/g, '5').replace(/B/g, '8');
+      };
+      let room = '';
+      const roomRx = /(?:phòng|phong|mã\s+phòng|p\.)\s*[:\-]?\s*([A-Z]\s*[0-9OILS]{2,4}[A-Z]?)/gi;
+      let mr;
+      while ((mr = roomRx.exec(text)) !== null) {
+        const cand = fixDigits(mr[1]);
+        if (/^[A-Z]\d{3,4}[A-Z]?$/.test(cand)) { room = cand; break; }
+      }
+      if (!room) {
+        const stMatch = text.match(/\b([A-HK-Z][0-9O]{3})\b/i);
+        if (stMatch) {
+          const cand2 = fixDigits(stMatch[1]);
+          if (/^[A-HK-Z]\d{3}$/.test(cand2)) room = cand2;
+        }
+      }
+
+      const normText = text.replace(/ngày\s+(\d{1,2})\s+tháng\s+(\d{1,2})\s+năm\s+(20\d{2})/gi,
+        (_, d, m, y) => String(d).padStart(2, '0') + '/' + String(m).padStart(2, '0') + '/' + y
+      );
+      let expiry = '';
+      let bestYmd = 0;
+      const toDate = (s) => {
+        const m = String(s || '').match(/^(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](20\d{2})$/);
+        if (!m) return null;
+        const dd = parseInt(m[1], 10), mm = parseInt(m[2], 10), yyyy = parseInt(m[3], 10);
+        if (mm < 1 || mm > 12 || dd < 1 || dd > 31) return null;
+        const fmt = String(dd).padStart(2, '0') + '/' + String(mm).padStart(2, '0') + '/' + yyyy;
+        if (studentDob && fmt === studentDob) return null;
+        return { fmt, ymd: yyyy * 10000 + mm * 100 + dd };
+      };
+      const kwRx = /(?:đến\s+ngày|den\s+ngay|giá\s+trị\s+đến|hết\s+hạn|het\s+han|hạn\s+tạm\s+trú)[^0-9]{0,30}(\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]20\d{2})/gi;
+      let me;
+      while ((me = kwRx.exec(normText)) !== null) {
+        const d = toDate(me[1]);
+        if (d && d.ymd > bestYmd) { bestYmd = d.ymd; expiry = d.fmt; }
+      }
+      if (!expiry) {
+        const allRx = /\b(\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]20\d{2})\b/g;
+        let ma;
+        while ((ma = allRx.exec(normText)) !== null) {
+          const d = toDate(ma[1]);
+          if (d && d.ymd >= 20250101 && d.ymd > bestYmd) { bestYmd = d.ymd; expiry = d.fmt; }
+        }
+      }
+      return { room: room || fallbackRoom || '', expiry };
+    }
+
+    async function runClientVietnameseOcr(dataUrl) {
+      if (!window.Tesseract || typeof window.Tesseract.recognize !== 'function') {
+        return '';
+      }
+      const wrap = document.getElementById('stuResAiProgressWrap');
+      const bar = document.getElementById('stuResAiProgressBar');
+      const pctEl = document.getElementById('stuResAiProgressPct');
+      const txtEl = document.getElementById('stuResAiProgressText');
+      if (wrap) wrap.classList.remove('hidden');
+
+      try {
+        const ocrPromise = window.Tesseract.recognize(dataUrl, 'vie', {
+          logger: (m) => {
+            if (m && typeof m.progress === 'number') {
+              const pct = Math.max(8, Math.min(98, Math.round(m.progress * 100)));
+              if (bar) bar.style.width = pct + '%';
+              if (pctEl) pctEl.textContent = pct + '%';
+              if (txtEl) {
+                txtEl.textContent = m.status === 'recognizing text'
+                  ? 'AI đang đọc thông tin Phòng tạm trú & Ngày hết hạn trên ảnh...'
+                  : 'Đang khởi tạo mô hình AI nhận diện tiếng Việt...';
+              }
+            }
+          }
+        });
+        const timeoutPromise = new Promise(resolve => setTimeout(() => resolve(null), 22000));
+        const res = await Promise.race([ocrPromise, timeoutPromise]);
+        if (bar) bar.style.width = '100%';
+        if (pctEl) pctEl.textContent = '100%';
+        return (res && res.data && res.data.text) ? String(res.data.text) : '';
+      } catch (e) {
+        return '';
+      }
+    }
+
+    async function submitStudentResidenceStatus() {
+      const choice = STATE.stuResChoice || 'DA_CO';
+      const note = (document.getElementById('stuResNoteInput')?.value || '').trim();
+      if (choice === 'DA_CO' && !STATE.stuResImageBase64) {
+        toast('Vui lòng chọn tải ảnh chụp thông tin tạm trú (VNeID hoặc giấy xác nhận CT08) trước khi bấm Gửi.', 'warn');
+        return;
+      }
+
+      const btn = document.getElementById('btnSubmitStudentRes');
+      if (btn) btn.disabled = true;
+
+      try {
+        let clientOcrText = '';
+        if (choice === 'DA_CO') {
+          clientOcrText = await runClientVietnameseOcr(STATE.stuResImageBase64);
+        }
+
+        showLoading(choice === 'DA_CO'
+          ? 'Đang tải ảnh lên thư mục TinhHinh_TamTru & tổng hợp kết quả AI...'
+          : 'Đang lưu thông tin tình hình tạm trú...');
+
+        const res = await runGAS('apiStudentSubmitResidenceStatus', STATE.token, {
+          hasTempRes: choice,
+          imageBase64: choice === 'DA_CO' ? STATE.stuResImageBase64 : '',
+          clientOcrText: clientOcrText,
+          studentNote: note
+        });
+
+        STATE.studentResidenceReport = res.report || null;
+        clearStudentResImage();
+        document.getElementById('stuResNoteInput').value = '';
+        renderStudentResidenceSection();
+        toast(res.message || 'Đã cập nhật tình hình tạm trú thành công!');
+      } catch (err) {
+        toast(err.message, 'error');
+      } finally {
+        if (btn) btn.disabled = false;
+        document.getElementById('stuResAiProgressWrap')?.classList.add('hidden');
+        hideLoading();
+      }
+    }
+
+    async function openStudentOwnProofModal() {
+      const s = STATE.studentProfile;
+      const rep = STATE.studentResidenceReport;
+      if (!s || !rep) return;
+      document.getElementById('resModalStudentId').value = s.StudentId;
+      document.getElementById('resModalSubHeader').textContent = `${s.FullName} (${s.Mssv || '-'}) • Phòng KTX: ${s.Room || '-'}`;
+      document.getElementById('resModalEditSection').classList.add('hidden');
+      document.getElementById('resModalSyncWrap').classList.add('hidden');
+      document.getElementById('btnSaveResModal').classList.add('hidden');
+      await populateResModalImageAndAi(s.StudentId, rep);
+      openModal('resProofModal');
+    }
+
+    // ----------------- QUẢN TRỊ & CHUYÊN VIÊN: THỐNG KÊ TÌNH HÌNH TẠM TRÚ -----------------
+    async function loadAdminResidenceOverview(showSpin = true) {
+      try {
+        if (showSpin) showLoading('Đang tổng hợp thống kê Tình hình tạm trú...');
+        const res = await runGAS('apiGetAdminResidenceOverview', STATE.token);
+        STATE.adminResidenceItems = res.items || [];
+        STATE.residenceFolderUrl = res.folderUrl || '';
+
+        const folderBtn = document.getElementById('btnOpenResDriveFolder');
+        if (folderBtn) {
+          if (STATE.residenceFolderUrl) {
+            folderBtn.href = STATE.residenceFolderUrl;
+            folderBtn.classList.remove('hidden');
+          } else {
+            folderBtn.classList.add('hidden');
+          }
+        }
+
+        populateResRoomDropdown();
+        renderAdminResidenceStats();
+        renderAdminResidenceTable();
+      } catch (err) {
+        toast(err.message, 'error');
+      } finally {
+        if (showSpin) hideLoading();
+      }
+    }
+
+    function populateResRoomDropdown() {
+      const sel = document.getElementById('resFilterRoom');
+      if (!sel) return;
+      const cur = sel.value || 'ALL';
+      const roomSet = new Set();
+      (STATE.roomList || []).forEach(r => { if (r.RoomCode) roomSet.add(r.RoomCode.trim()); });
+      (STATE.adminResidenceItems || []).forEach(it => {
+        if (it.CurrentRoom) roomSet.add(it.CurrentRoom.trim());
+        if (it.DetectedRoom) roomSet.add(it.DetectedRoom.trim());
+      });
+      const sorted = Array.from(roomSet).filter(Boolean).sort((a, b) => a.localeCompare(b));
+      sel.innerHTML = `<option value="ALL">Tất cả phòng</option>` + sorted.map(rm => `<option value="${esc(rm)}">Phòng ${esc(rm)}</option>`).join('');
+      if (sorted.includes(cur)) sel.value = cur;
+    }
+
+    function renderAdminResidenceStats() {
+      const items = STATE.adminResidenceItems || [];
+      const total = items.length;
+      const updated = items.filter(x => x.IsUpdated).length;
+      const unupdated = total - updated;
+      const hasTemp = items.filter(x => x.HasTempRes === 'DA_CO').length;
+      const noOrExpired = items.filter(x => x.HasTempRes === 'CHUA_CO' || x.ExpiryState === 'HET_HAN' || x.ExpiryState === 'SAP_HET_HAN').length;
+
+      const cards = [
+        { label: 'Tổng sinh viên KTX', val: total, key: 'ALL', accent: 'text-slate-900', bar: 'bg-slate-800' },
+        { label: 'Đã cập nhật tình hình', val: updated, key: 'DA_CAP_NHAT', accent: 'text-blue-700', bar: 'bg-blue-600' },
+        { label: 'Chưa cập nhật (Cần nhắc)', val: unupdated, key: 'CHUA_CAP_NHAT', accent: 'text-amber-700', bar: 'bg-amber-500' },
+        { label: 'Đã có thông tin tạm trú', val: hasTemp, key: 'DA_CO', accent: 'text-emerald-700', bar: 'bg-emerald-500' },
+        { label: 'Chưa có / Sắp & Hết hạn', val: noOrExpired, key: 'CHUA_HOAC_HAN', accent: 'text-rose-700', bar: 'bg-rose-500' }
+      ];
+      const box = document.getElementById('resOverviewStats');
+      if (!box) return;
+      box.innerHTML = cards.map(c => `
+        <button type="button" onclick="quickFilterResidenceOverview('${c.key}')"
+          class="card-elevated p-4 relative overflow-hidden text-left hover:border-blue-400 transition">
+          <div class="w-1 h-full absolute left-0 top-0 ${c.bar}"></div>
+          <div class="text-xs font-semibold text-slate-500">${c.label}</div>
+          <div class="text-2xl font-extrabold mt-1 ${c.accent}">${c.val}</div>
+        </button>
+      `).join('');
+    }
+
+    function quickFilterResidenceOverview(mode) {
+      const fUpd = document.getElementById('resFilterUpdated');
+      const fHas = document.getElementById('resFilterHasTemp');
+      const fSearch = document.getElementById('resFilterSearch');
+      if (!fUpd || !fHas) return;
+      fUpd.value = 'ALL';
+      fHas.value = 'ALL';
+      if (mode === 'ALL') {
+        document.getElementById('resFilterRoom').value = 'ALL';
+        if (fSearch) fSearch.value = '';
+      } else if (mode === 'DA_CAP_NHAT') {
+        fUpd.value = 'DA_CAP_NHAT';
+      } else if (mode === 'CHUA_CAP_NHAT') {
+        fUpd.value = 'CHUA_CAP_NHAT';
+      } else if (mode === 'DA_CO') {
+        fHas.value = 'DA_CO';
+      } else if (mode === 'CHUA_CO') {
+        fHas.value = 'CHUA_CO';
+      } else if (mode === 'SAP_HOAC_HET_HAN' || mode === 'CHUA_HOAC_HAN') {
+        fHas.value = mode === 'SAP_HOAC_HET_HAN' ? 'HET_HAN' : 'CHUA_CO';
+      } else if (mode === 'LECH_PHONG') {
+        fHas.value = 'LECH_PHONG';
+      }
+      renderAdminResidenceTable();
+    }
+
+    function getFilteredAdminResidenceItems() {
+      const upd = document.getElementById('resFilterUpdated')?.value || 'ALL';
+      const hasT = document.getElementById('resFilterHasTemp')?.value || 'ALL';
+      const room = document.getElementById('resFilterRoom')?.value || 'ALL';
+      const q = (document.getElementById('resFilterSearch')?.value || '').trim().toLowerCase();
+
+      return (STATE.adminResidenceItems || []).filter(it => {
+        if (upd === 'DA_CAP_NHAT' && !it.IsUpdated) return false;
+        if (upd === 'CHUA_CAP_NHAT' && it.IsUpdated) return false;
+
+        if (hasT === 'DA_CO' && it.HasTempRes !== 'DA_CO') return false;
+        if (hasT === 'CHUA_CO' && it.HasTempRes !== 'CHUA_CO') return false;
+        if (hasT === 'CON_HAN' && it.ExpiryState !== 'CON_HAN') return false;
+        if (hasT === 'SAP_HET_HAN' && it.ExpiryState !== 'SAP_HET_HAN') return false;
+        if (hasT === 'HET_HAN' && it.ExpiryState !== 'HET_HAN' && it.ExpiryState !== 'SAP_HET_HAN') return false;
+        if (hasT === 'LECH_PHONG' && !it.RoomMismatch) return false;
+
+        if (room !== 'ALL') {
+          const rMatch = (it.CurrentRoom || '').toUpperCase() === room.toUpperCase() ||
+                         (it.DetectedRoom || '').toUpperCase() === room.toUpperCase();
+          if (!rMatch) return false;
+        }
+
+        if (q) {
+          const hay = [
+            it.FullName, it.Mssv, it.Cccd, it.Email, it.CurrentRoom, it.DetectedRoom, it.DetectedExpiry
+          ].join(' ').toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+    }
+
+    function renderAdminResidenceTable() {
+      const list = getFilteredAdminResidenceItems();
+      const total = (STATE.adminResidenceItems || []).length;
+      const cntBadge = document.getElementById('resFilteredCountBadge');
+      if (cntBadge) cntBadge.textContent = `Hiển thị ${list.length} / ${total} sinh viên`;
+      const expLbl = document.getElementById('btnExportResExcelLabel');
+      if (expLbl) expLbl.textContent = `Xuất Excel theo bộ lọc (${list.length})`;
+
+      const chkAll = document.getElementById('chkAllResTable');
+      if (chkAll) chkAll.checked = false;
+
+      const tbody = document.getElementById('resOverviewTableBody');
+      if (!tbody) return;
+      if (list.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="8" class="p-10 text-center text-slate-400">Không có sinh viên nào khớp bộ lọc Tình hình tạm trú.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = list.map(it => {
+        const updHtml = it.IsUpdated
+          ? `<span class="inline-block px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">Đã cập nhật</span><div class="text-[11px] text-slate-400 mt-0.5">${esc(it.UpdatedAt)}</div>`
+          : `<span class="inline-block px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200">Chưa cập nhật</span>`;
+
+        const remindBadge = it.RemindCount > 0
+          ? `<div class="text-[10.5px] text-indigo-700 font-semibold mt-0.5" title="Gửi gần nhất: ${esc(it.LastRemindAt)}">Đã gửi mail ${it.RemindCount} lần</div>`
+          : '';
+
+        const hasTempHtml = !it.IsUpdated
+          ? `<span class="text-xs text-slate-400 italic">Chưa khai báo</span>`
+          : (it.HasTempRes === 'DA_CO'
+              ? `<span class="inline-block px-2.5 py-0.5 rounded-lg text-xs font-bold bg-blue-50 text-blue-800 border border-blue-200">Đã có tạm trú</span>`
+              : `<span class="inline-block px-2.5 py-0.5 rounded-lg text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200">Chưa có tạm trú</span>`);
+
+        const detRoomHtml = it.HasTempRes === 'DA_CO'
+          ? `<div class="font-mono font-extrabold text-blue-900">${esc(it.DetectedRoom || '-')}</div>` +
+            (it.RoomMismatch ? `<span class="inline-block mt-0.5 px-2 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-800">Lệch phòng KTX (${esc(it.CurrentRoom)})</span>` : '')
+          : `<span class="text-slate-400">-</span>`;
+
+        return `
+          <tr class="hover:bg-slate-50/80 transition">
+            <td class="p-3"><input type="checkbox" class="res-stu-chk" value="${esc(it.StudentId)}" /></td>
+            <td class="p-3">
+              <div class="font-bold text-slate-900">${esc(it.FullName)}</div>
+              <div class="text-xs font-mono text-slate-500">${esc(it.Mssv || '-')} • ${esc(it.Cccd)}</div>
+              <div class="text-[11px] text-slate-500 truncate max-w-[210px]">${esc(it.Email || 'Chưa có Email')}</div>
+            </td>
+            <td class="p-3 font-extrabold text-slate-800 text-xs">Phòng ${esc(it.CurrentRoom || '-')}</td>
+            <td class="p-3">${updHtml}${remindBadge}</td>
+            <td class="p-3">${hasTempHtml}</td>
+            <td class="p-3 text-xs">${detRoomHtml}</td>
+            <td class="p-3 text-xs">${renderExpiryBadgeHtml(it.HasTempRes, it.DetectedExpiry)}</td>
+            <td class="p-3 text-right space-x-1 whitespace-nowrap">
+              <button type="button" onclick="openResProofModal('${esc(it.StudentId)}')"
+                class="px-2.5 py-1.5 text-xs ${it.HasImage ? 'bg-blue-600 hover:bg-blue-700 text-white' : 'bg-slate-100 hover:bg-slate-200 text-slate-700'} rounded-lg font-bold">
+                ${it.HasImage ? 'Xem ảnh / Sửa' : 'Cập nhật'}
+              </button>
+              <button type="button" onclick="sendResidenceEmailOneUI('${esc(it.StudentId)}', 'DE_NGHI')"
+                class="px-2.5 py-1.5 text-xs bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 rounded-lg font-bold">
+                Đề nghị
+              </button>
+              <button type="button" onclick="sendResidenceEmailOneUI('${esc(it.StudentId)}', 'NHAC_NHO')"
+                class="px-2.5 py-1.5 text-xs bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg font-bold">
+                Nhắc
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function toggleAllResCheckboxes(checked) {
+      document.querySelectorAll('.res-stu-chk').forEach(c => c.checked = checked);
+    }
+
+    async function populateResModalImageAndAi(studentId, itemObj) {
+      const loadingEl = document.getElementById('resModalImageLoading');
+      const imgEl = document.getElementById('resModalImageEl');
+      const aiBox = document.getElementById('resModalAiBox');
+
+      imgEl.classList.add('hidden');
+      imgEl.src = '';
+      loadingEl.classList.remove('hidden');
+
+      if (itemObj && itemObj.AiRawText) {
+        aiBox.classList.remove('hidden');
+        document.getElementById('resModalAiRawText').textContent = itemObj.AiRawText;
+        document.getElementById('resModalAiSource').textContent = itemObj.AiSource || 'AI_OCR';
+      } else {
+        aiBox.classList.add('hidden');
+      }
+
+      if (!itemObj || !itemObj.HasImage) {
+        loadingEl.textContent = 'Sinh viên chưa tải ảnh minh chứng tạm trú lên thư mục TinhHinh_TamTru.';
+        return;
+      }
+
+      loadingEl.textContent = 'Đang tải ảnh bảo mật từ thư mục TinhHinh_TamTru...';
+      try {
+        const res = await runGAS('apiGetResidenceReportImage', STATE.token, studentId);
+        if (res && res.ok && res.dataUrl) {
+          imgEl.src = res.dataUrl;
+          imgEl.classList.remove('hidden');
+          loadingEl.classList.add('hidden');
+        } else {
+          loadingEl.textContent = (res && res.message) ? res.message : 'Không tải được ảnh minh chứng.';
+        }
+      } catch (err) {
+        loadingEl.textContent = 'Lỗi tải ảnh: ' + err.message;
+      }
+    }
+
+    async function openResProofModal(studentId) {
+      const it = (STATE.adminResidenceItems || []).find(x => x.StudentId === studentId);
+      if (!it) return;
+      document.getElementById('resModalStudentId').value = it.StudentId;
+      document.getElementById('resModalSubHeader').textContent = `${it.FullName} (${it.Mssv || '-'}) • Phòng KTX hiện tại: ${it.CurrentRoom || '-'}`;
+      document.getElementById('resModalEditSection').classList.remove('hidden');
+      document.getElementById('resModalSyncWrap').classList.remove('hidden');
+      document.getElementById('btnSaveResModal').classList.remove('hidden');
+
+      document.getElementById('resModalHasTemp').value = it.HasTempRes === 'CHUA_CO' ? 'CHUA_CO' : 'DA_CO';
+      document.getElementById('resModalRoom').value = it.DetectedRoom || it.CurrentRoom || '';
+      document.getElementById('resModalExpiry').value = it.DetectedExpiry || '';
+      document.getElementById('resModalSyncStu').checked = true;
+
+      openModal('resProofModal');
+      await populateResModalImageAndAi(it.StudentId, it);
+    }
+
+    async function saveAdminResidenceEdit() {
+      const studentId = document.getElementById('resModalStudentId').value;
+      const hasTempRes = document.getElementById('resModalHasTemp').value;
+      const detectedRoom = document.getElementById('resModalRoom').value.trim().toUpperCase();
+      const detectedExpiry = document.getElementById('resModalExpiry').value.trim();
+      const syncToStudent = document.getElementById('resModalSyncStu').checked;
+
+      try {
+        showLoading('Đang lưu chỉnh sửa Tình hình tạm trú...');
+        const res = await runGAS('apiAdminUpdateResidenceReport', STATE.token, {
+          studentId, hasTempRes, detectedRoom, detectedExpiry, syncToStudent
+        });
+        toast(res.message);
+        closeModal('resProofModal');
+        await loadAdminResidenceOverview(false);
+      } catch (err) {
+        toast(err.message, 'error');
+      } finally {
+        hideLoading();
+      }
+    }
+
+    async function sendResidenceEmailOneUI(studentId, mode) {
+      const it = (STATE.adminResidenceItems || []).find(x => x.StudentId === studentId);
+      if (!it) return;
+      if (!it.Email || !it.Email.includes('@')) {
+        toast('Sinh viên ' + it.FullName + ' chưa có địa chỉ Email hợp lệ.', 'warn');
+        return;
+      }
+      const label = mode === 'NHAC_NHO' ? 'NHẮC CẬP NHẬT' : 'ĐỀ NGHỊ CẬP NHẬT';
+      const note = await uiPrompt(
+        `Gửi email ${label} Tình hình tạm trú tới ${it.FullName} (${it.Email}).\nLiên kết trong mail tự động trỏ về https://tamtru.ktxhcmue.com.\nNhập ghi chú kèm theo (nếu có):`,
+        '',
+        `Gửi mail ${label.toLowerCase()}`,
+        'Lời nhắn tùy chọn...'
+      );
+      if (note === null) return;
+      try {
+        showLoading(`Đang gửi email ${label.toLowerCase()} tới ${it.Email}...`);
+        const res = await runGAS('apiSendResidenceUpdateEmails', STATE.token, {
+          studentIds: [studentId],
+          mode,
+          customNote: note
+        });
+        toast(res.message);
+        await loadAdminResidenceOverview(false);
+      } catch (err) {
+        toast(err.message, 'error');
+      } finally {
+        hideLoading();
+      }
+    }
+
+    async function sendResidenceEmailsBulkUI(mode) {
+      const ids = Array.from(document.querySelectorAll('.res-stu-chk:checked')).map(c => c.value);
+      if (ids.length === 0) {
+        toast('Vui lòng tích chọn ít nhất 1 sinh viên trong bảng để gửi email.', 'warn');
+        return;
+      }
+      const label = mode === 'NHAC_NHO' ? 'NHẮC NHỞ CẬP NHẬT' : 'ĐỀ NGHỊ CẬP NHẬT';
+      const note = await uiPrompt(
+        `Gửi email ${label} Tình hình tạm trú cho ${ids.length} sinh viên đã chọn (kèm liên kết https://tamtru.ktxhcmue.com).\nNhập lời nhắn thêm (tùy chọn):`,
+        '',
+        `Gửi Email ${label.toLowerCase()} hàng loạt`,
+        'Lời nhắn tùy chọn...'
+      );
+      if (note === null) return;
+      try {
+        showLoading(`Đang gửi email ${label.toLowerCase()} cho ${ids.length} sinh viên...`);
+        const res = await runGAS('apiSendResidenceUpdateEmails', STATE.token, {
+          studentIds: ids,
+          mode,
+          customNote: note
+        });
+        toast(res.message);
+        await loadAdminResidenceOverview(false);
+      } catch (err) {
+        toast(err.message, 'error');
+      } finally {
+        hideLoading();
+      }
+    }
+
+    async function sendResidenceEmailsToFilteredUnupdatedUI() {
+      const targets = getFilteredAdminResidenceItems().filter(x => !x.IsUpdated && x.Email && x.Email.includes('@'));
+      if (targets.length === 0) {
+        toast('Không có sinh viên nào "Chưa cập nhật" (có Email) trong danh sách đang lọc.', 'warn');
+        return;
+      }
+      const note = await uiPrompt(
+        `Hệ thống sẽ gửi Email NHẮC CẬP NHẬT Tình hình tạm trú cho toàn bộ ${targets.length} sinh viên CHƯA CẬP NHẬT trong bộ lọc hiện tại.\nNhập lời nhắn thêm (tùy chọn):`,
+        '',
+        `Nhắc cập nhật ${targets.length} sinh viên chưa khai báo`,
+        'VD: Đề nghị hoàn thành trước 17h00...'
+      );
+      if (note === null) return;
+      try {
+        showLoading(`Đang gửi email nhắc cập nhật cho ${targets.length} sinh viên...`);
+        const res = await runGAS('apiSendResidenceUpdateEmails', STATE.token, {
+          studentIds: targets.map(t => t.StudentId),
+          mode: 'NHAC_NHO',
+          customNote: note
+        });
+        toast(res.message);
+        await loadAdminResidenceOverview(false);
+      } catch (err) {
+        toast(err.message, 'error');
+      } finally {
+        hideLoading();
+      }
+    }
+
+    function exportResidenceStatusExcel() {
+      const list = getFilteredAdminResidenceItems();
+      if (list.length === 0) {
+        toast('Không có dữ liệu sinh viên nào khớp bộ lọc để xuất Excel.', 'warn');
+        return;
+      }
+      const expStateLabel = {
+        CON_HAN: 'Còn hạn',
+        SAP_HET_HAN: 'Sắp hết hạn (<= 30 ngày)',
+        HET_HAN: 'Đã hết hạn'
+      };
+      const rows = list.map((it, idx) => ({
+        'STT': idx + 1,
+        'MSSV': it.Mssv || '',
+        'Họ và tên': it.FullName || '',
+        'Ngày sinh': it.Dob || '',
+        'Giới tính': it.Gender || '',
+        'Số định danh (CCCD)': it.Cccd || '',
+        'Số điện thoại': it.Phone || '',
+        'Email': it.Email || '',
+        'Phòng KTX hiện tại': it.CurrentRoom || '',
+        'Đã cập nhật tình hình': it.IsUpdated ? 'Đã cập nhật' : 'Chưa cập nhật',
+        'Đã có thông tin tạm trú': !it.IsUpdated ? 'Chưa khai báo' : (it.HasTempRes === 'DA_CO' ? 'Đã có tạm trú' : 'Chưa có tạm trú'),
+        'Phòng tạm trú (AI phân tích)': it.DetectedRoom || '',
+        'Đối chiếu phòng': it.RoomMismatch ? ('Lệch phòng (KTX: ' + it.CurrentRoom + ')') : (it.HasTempRes === 'DA_CO' ? 'Khớp phòng' : ''),
+        'Ngày hết hạn tạm trú': it.DetectedExpiry || '',
+        'Tình trạng thời hạn': expStateLabel[it.ExpiryState] || '',
+        'Số lần gửi mail nhắc': it.RemindCount || 0,
+        'Lần nhắc gần nhất': it.LastRemindAt || '',
+        'Thời gian SV cập nhật': it.UpdatedAt || '',
+        'Ghi chú của SV': it.StudentNote || ''
+      }));
+
+      const ws = XLSX.utils.json_to_sheet(rows);
+      ws['!cols'] = [
+        { wch: 6 }, { wch: 15 }, { wch: 25 }, { wch: 12 }, { wch: 9 },
+        { wch: 16 }, { wch: 13 }, { wch: 28 }, { wch: 14 }, { wch: 18 },
+        { wch: 20 }, { wch: 16 }, { wch: 20 }, { wch: 16 }, { wch: 20 },
+        { wch: 14 }, { wch: 18 }, { wch: 18 }, { wch: 25 }
+      ];
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'TinhHinhTamTru');
+      const dStr = new Date().toISOString().slice(0, 10);
+      const updVal = document.getElementById('resFilterUpdated')?.value || 'ALL';
+      const prefix = updVal === 'CHUA_CAP_NHAT'
+        ? 'DS_SinhVien_ChuaCapNhat_TinhHinhTamTru'
+        : 'ThongKe_TinhHinhTamTru_KTX_HCMUE';
+      XLSX.writeFile(wb, `${prefix}_${dStr}.xlsx`);
+      toast(`Đã xuất file Excel thống kê Tình hình tạm trú (${list.length} sinh viên)!`);
     }
