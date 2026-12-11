@@ -1,0 +1,130 @@
+:root {
+  --brand-navy: #0f172a;
+  --brand-blue: #1e3a8a;
+  --brand-accent: #2563eb;
+  --surface-bg: #f8fafc;
+}
+
+.hidden { display: none !important; }
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  background-color: #f1f5f9;
+  color: #0f172a;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+.checkerboard {
+  background-color: #ffffff;
+  background-image:
+    linear-gradient(45deg, #e2e8f0 25%, transparent 25%),
+    linear-gradient(-45deg, #e2e8f0 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #e2e8f0 75%),
+    linear-gradient(-45deg, transparent 75%, #e2e8f0 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0px;
+}
+
+.login-hero-bg {
+  background: radial-gradient(circle at 18% 20%, rgba(59, 130, 246, 0.28), transparent 45%),
+              radial-gradient(circle at 85% 80%, rgba(16, 185, 129, 0.18), transparent 45%),
+              linear-gradient(135deg, #091124 0%, #13285c 52%, #1e3a8a 100%);
+}
+
+.glass-badge {
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  backdrop-filter: blur(8px);
+}
+
+.otp-box {
+  width: 46px;
+  height: 54px;
+  text-align: center;
+  font-size: 1.35rem;
+  font-weight: 800;
+  border-radius: 0.85rem;
+  border: 1.5px solid #cbd5e1;
+  background: #f8fafc;
+  color: #0f172a;
+  transition: all 0.16s ease;
+}
+.otp-box:focus {
+  outline: none;
+  border-color: #2563eb;
+  background: #ffffff;
+  box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.14);
+  transform: translateY(-1px);
+}
+
+@media (max-width: 420px) {
+  .otp-box { width: 40px; height: 48px; font-size: 1.15rem; }
+}
+
+.nav-item-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  width: 100%;
+  padding: 0.62rem 0.85rem;
+  border-radius: 0.75rem;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: #475569;
+  transition: all 0.16s ease;
+  text-align: left;
+}
+.nav-item-btn:hover {
+  background-color: #f1f5f9;
+  color: #0f172a;
+}
+.nav-item-btn.active {
+  background: linear-gradient(135deg, #1e3a8a, #2563eb);
+  color: #ffffff;
+  box-shadow: 0 6px 16px -4px rgba(37, 99, 235, 0.42);
+}
+
+.card-elevated {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 1rem;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04), 0 6px 18px -6px rgba(15, 23, 42, 0.05);
+}
+
+.ct01-preview { font-family: 'Times New Roman', Times, serif; color: #000; }
+.cccd-grid { display: inline-flex; border: 1px solid #000; vertical-align: middle; }
+.cccd-cell {
+  width: 17px; height: 19px; line-height: 17px; text-align: center;
+  border-right: 1px solid #000; font-weight: bold; font-size: 10.5pt;
+}
+.cccd-cell:last-child { border-right: none; }
+canvas.sig-pad { touch-action: none; cursor: crosshair; }
+
+.spinner {
+  border: 3px solid #e2e8f0;
+  border-top: 3px solid #2563eb;
+  border-radius: 50%;
+  width: 22px;
+  height: 22px;
+  animation: spin 0.75s linear infinite;
+}
+@keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+#ct01PrintArea { display: none; }
+@media print {
+  @page { size: A4 portrait; margin: 18mm 15mm 15mm 30mm; }
+  body { background: #ffffff !important; margin: 0 !important; padding: 0 !important; }
+  body > *:not(#ct01PrintArea) { display: none !important; }
+  #ct01PrintArea { display: block !important; width: 100%; font-family: 'Times New Roman', Times, serif; color: #000; }
+  .ct01-print-page { page-break-after: always; break-after: page; font-family: 'Times New Roman', Times, serif; color: #000; font-size: 12pt; line-height: 1.32; }
+  .ct01-print-page:last-child { page-break-after: auto; break-after: auto; }
+  .cccd-grid { display: inline-flex; border: 1px solid #000; vertical-align: middle; }
+  .cccd-cell { width: 17px; height: 19px; line-height: 17px; text-align: center; border-right: 1px solid #000; font-weight: bold; font-size: 10.5pt; }
+  .cccd-cell:last-child { border-right: none; }
+}

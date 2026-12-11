@@ -1,0 +1,4121 @@
+// =========================================================================
+    // CẤU HÌNH KẾT NỐI SERVERLESS GOOGLE APPS SCRIPT & BẢO MẬT
+    // =========================================================================
+    const DEFAULT_GAS_EXEC_URL = 'https://script.google.com/macros/s/AKfycbyjOiDuKgZujQa2GaeKu4erGsxk0FriGNibACBQbMaSUO1VzAsOKBa9qGbVLyEEXe3b/exec';
+
+    function safeGetStorage(key) {
+      try { return window.localStorage.getItem(key) || ''; } catch (e) { return ''; }
+    }
+    function safeSetStorage(key, val) {
+      try { window.localStorage.setItem(key, val); } catch (e) {}
+    }
+    function safeRemoveStorage(key) {
+      try { window.localStorage.removeItem(key); } catch (e) {}
+    }
+
+    const STATE = {
+      token: safeGetStorage('ktx_ct01_token'),
+      gasUrl: safeGetStorage('ktx_ct01_gas_url') || DEFAULT_GAS_EXEC_URL,
+      isPreviewDemo: false,
+      user: null,
+      config: {},
+      students: [],
+      roomList: [],
+      rooms: [],
+      batches: [],
+      registrations: [],
+      users: [],
+      selectedStudentIds: new Set(),
+      selectedRoomNames: new Set(),
+      pastedMatchedMssv: [],
+      batchExcelRows: [],
+      activeSignReg: null,
+      signModalMode: 'STUDENT',
+      activeSigTab: 'DRAW',
+      finalSignatureDataUrl: '',
+      uploadedImageObj: null,
+      bqlUploadedImgObj: null,
+      pendingBqlSigBase64: '',
+      clearBqlSigFlag: false,
+      otpChallengeId: '',
+      otpIdentifier: '',
+      otpTimerId: null,
+      otpResendTimerId: null,
+      otpRemainSec: 0,
+      otpResendSec: 0
+    };
+
+    const STATUS_META = {
+      CHO_KY: { label: 'Chờ sinh viên ký', cls: 'bg-slate-100 text-slate-700 border border-slate-200' },
+      DA_GUI: { label: 'Đã gửi • Chờ duyệt', cls: 'bg-blue-50 text-blue-800 border border-blue-200' },
+      THU_HOI: { label: 'SV đã thu hồi', cls: 'bg-amber-50 text-amber-800 border border-amber-200' },
+      YEU_CAU_BO_SUNG: { label: 'Trả hồ sơ • Làm lại', cls: 'bg-rose-50 text-rose-700 border border-rose-200' },
+      DU_HO_SO: { label: 'Đủ hồ sơ', cls: 'bg-emerald-50 text-emerald-800 border border-emerald-200' }
+    };
+
+    function refreshIcons() {
+      try { if (window.lucide && window.lucide.createIcons) window.lucide.createIcons(); } catch (e) {}
+    }
+
+    // =========================================================================
+    // HỘP THOẠI CUSTOM MODAL (THAY THẾ HOÀN TOÀN ALERT / CONFIRM / PROMPT)
+    // =========================================================================
+    let _uiDialogResolver = null;
+    let _uiDialogMode = 'CONFIRM';
+
+    function uiConfirm(message, title = 'Xác nhận thao tác', okText = 'Xác nhận', isDanger = false) {
+      return new Promise(resolve => {
+        _uiDialogResolver = resolve;
+        _uiDialogMode = 'CONFIRM';
+        document.getElementById('uiDialogTitle').textContent = title;
+        document.getElementById('uiDialogMessage').textContent = message;
+        document.getElementById('uiDialogInputWrap').classList.add('hidden');
+        document.getElementById('uiDialogHeader').className = isDanger
+          ? 'px-5 py-4 bg-rose-700 text-white flex items-center justify-between'
+          : 'px-5 py-4 bg-slate-900 text-white flex items-center justify-between';
+        const okBtn = document.getElementById('uiDialogOkBtn');
+        okBtn.textContent = okText;
+        okBtn.className = isDanger
+          ? 'px-4 py-2 text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white rounded-xl transition shadow-sm'
+          : 'px-4 py-2 text-xs font-bold bg-blue-700 hover:bg-blue-800 text-white rounded-xl transition shadow-sm';
+        document.getElementById('uiDialogModal').classList.remove('hidden');
+      });
+    }
+
+    function uiPrompt(message, defaultValue = '', title = 'Nhập thông tin', placeholder = '') {
+      return new Promise(resolve => {
+        _uiDialogResolver = resolve;
+        _uiDialogMode = 'PROMPT';
+        document.getElementById('uiDialogTitle').textContent = title;
+        document.getElementById('uiDialogMessage').textContent = message;
+        const wrap = document.getElementById('uiDialogInputWrap');
+        const inp = document.getElementById('uiDialogInput');
+        wrap.classList.remove('hidden');
+        inp.value = defaultValue || '';
+        inp.placeholder = placeholder || '';
+        document.getElementById('uiDialogHeader').className = 'px-5 py-4 bg-slate-900 text-white flex items-center justify-between';
+        const okBtn = document.getElementById('uiDialogOkBtn');
+        okBtn.textContent = 'Tiếp tục';
+        okBtn.className = 'px-4 py-2 text-xs font-bold bg-blue-700 hover:bg-blue-800 text-white rounded-xl transition shadow-sm';
+        document.getElementById('uiDialogModal').classList.remove('hidden');
+        setTimeout(() => inp.focus(), 60);
+      });
+    }
+
+    function confirmUiDialog() {
+      const val = _uiDialogMode === 'PROMPT'
+        ? document.getElementById('uiDialogInput').value
+        : true;
+      resolveUiDialog(val);
+    }
+
+    function resolveUiDialog(result) {
+      document.getElementById('uiDialogModal').classList.add('hidden');
+      const fn = _uiDialogResolver;
+      _uiDialogResolver = null;
+      if (fn) fn(_uiDialogMode === 'CONFIRM' ? Boolean(result) : result);
+    }
+
+    // =========================================================================
+    // IN-MEMORY PREVIEW ENGINE (CHỈ BẬT TRONG MÔI TRƯỜNG XEM TRƯỚC ĐỘC LẬP)
+    // =========================================================================
+    const DEMO_DB = {
+      otpCode: '268945',
+      securityHardened: true,
+      keyVersion: '2',
+      autoSync: true,
+      config: {
+        APP_TITLE: 'QUẢN LÝ HỒ SƠ ĐĂNG KÝ TẠM TRÚ',
+        TEN_DON_VI: 'Ký túc xá Trường Đại học Sư phạm Thành phố Hồ Chí Minh',
+        LOGIN_SUBTITLE: 'Mẫu CT01 mới (Thông tư 116/2026/TT-BCA)',
+        LOGIN_HINT: 'Sinh viên đăng nhập bảo mật bằng Mã xác thực OTP gửi qua Email sinh viên đã đăng ký.',
+        HEADER_TITLE: 'Quản lý Hồ sơ Đăng ký Tạm trú',
+        CO_QUAN_CONG_AN: 'Công An Phường Hòa Bình – Thành phố Hồ Chí Minh',
+        NOI_DUNG_DE_NGHI: 'Đăng ký tạm trú tại phòng {{PHONG}} Ký túc xá Trường Đại học Sư Phạm Thành phố Hồ Chí Minh, Số 351A Lạc Long Quân, Khu phố 1, Phường Hòa Bình, TP. Hồ Chí Minh',
+        DIA_DANH: 'TP. Hồ Chí Minh',
+        ALLOW_STUDENT_EDIT_CONTACT: 'TRUE',
+        WEB_APP_URL: DEFAULT_GAS_EXEC_URL,
+        EMAIL_SENDER_NAME: 'TỔ QLSV KÝ TÚC XÁ',
+        EMAIL_OTP_SUBJECT: '[KTX ĐH Sư phạm TP.HCM] Mã xác thực đăng nhập OTP Cổng Tạm trú CT01',
+        EMAIL_REMIND_SUBJECT: '[KTX ĐH Sư phạm TP.HCM] Thông báo kiểm tra thông tin & ký phiếu đăng ký tạm trú CT01',
+        EMAIL_SIGNED_SUBJECT: '[KTX ĐH Sư phạm TP.HCM] Xác nhận đã ký & gửi hồ sơ tạm trú thành công',
+        EMAIL_APPROVED_SUBJECT: '[KTX ĐH Sư phạm TP.HCM] Hồ sơ đăng ký tạm trú đã ĐỦ HỒ SƠ',
+        EMAIL_RETURNED_SUBJECT: '[KTX ĐH Sư phạm TP.HCM] Hồ sơ tạm trú cần kiểm tra & làm lại',
+        EMAIL_TEMP_STATUS_SUBJECT: '[KTX ĐH Sư phạm TP.HCM] Cập nhật trạng thái tạm trú: {{TRANG_THAI}}',
+        EMAIL_AGREEMENT_SIGN_SUBJECT: '[KTX ĐH Sư phạm TP.HCM] Mời ký Bản thỏa thuận thay chủ hộ phòng {{PHONG}}',
+        EMAIL_HEAD_CHANGE_STATUS_SUBJECT: '[KTX ĐH Sư phạm TP.HCM] Cập nhật hồ sơ thay chủ hộ phòng {{PHONG}}: {{TRANG_THAI}}',
+        GRADUATING_MSSV_PREFIX: '49',
+        AUTO_EMAIL_NOTIFY: 'TRUE',
+        BQL_HO_TEN: 'Hoàng Văn Cương',
+        BQL_SO_DDCN: '079082001234',
+        BQL_Y_KIEN: 'Đồng ý cho đăng ký tạm trú tại Ký túc xá'
+      },
+      roomList: [
+        { RoomCode: 'A002', Area: 'Dãy A - Tầng Trệt', Note: '' },
+        { RoomCode: 'A101', Area: 'Dãy A - Tầng 1', Note: '' },
+        { RoomCode: 'B204', Area: 'Dãy B - Tầng 2', Note: '' },
+        { RoomCode: 'E303', Area: 'Dãy E - Tầng 3', Note: '' }
+      ],
+      rooms: [
+        { RoomId: 'PH_01', RoomName: 'A002', HeadFullName: 'Đàng Nữ Hoàng Phương', HeadDob: '18/11/2005', HeadCccd: '058305000606', HeadTempResExpiry: '30/06/2027', StudentCount: 2, Note: 'Phòng nữ Dãy A' },
+        { RoomId: 'PH_02', RoomName: 'E303', HeadFullName: 'Trần Minh Khôi', HeadDob: '12/05/2004', HeadCccd: '079204005112', HeadTempResExpiry: '30/06/2027', StudentCount: 2, Note: 'Phòng nam Dãy E' }
+      ],
+      students: [
+        { StudentId: 'SV_01', Mssv: 'SV2026001', FullName: 'Nguyễn Hồ Thảo Chi', Dob: '28/02/2006', Gender: 'Nữ', Cccd: '054306000870', Phone: '0912345678', Email: 'sinhvien01@gmail.com', Room: 'A002', TempResStatus: '', TempResExpiry: '', Note: '' },
+        { StudentId: 'SV_02', Mssv: '49.01.104.018', FullName: 'Đàng Nữ Hoàng Phương', Dob: '18/11/2005', Gender: 'Nữ', Cccd: '058305000606', Phone: '0987654321', Email: 'sinhvien02@gmail.com', Room: 'A002', TempResStatus: 'Đăng ký tạm trú thành công', TempResExpiry: '30/06/2027', Note: 'Chủ hộ phòng A002' },
+        { StudentId: 'SV_03', Mssv: '50.01.103.045', FullName: 'Lê Quốc Bảo', Dob: '14/09/2006', Gender: 'Nam', Cccd: '079206003421', Phone: '0908112233', Email: 'sinhvien03@gmail.com', Room: 'E303', TempResStatus: '', TempResExpiry: '', Note: '' },
+        { StudentId: 'SV_04', Mssv: '49.01.105.026', FullName: 'Trần Minh Khôi', Dob: '12/05/2005', Gender: 'Nam', Cccd: '079204005112', Phone: '0933445566', Email: 'sinhvien04@gmail.com', Room: 'E303', TempResStatus: 'Đăng ký tạm trú thành công', TempResExpiry: '30/06/2027', Note: 'Chủ hộ phòng E303' }
+      ],
+      batches: [
+        { BatchId: 'DOT_261201', BatchName: 'Đợt đăng ký tạm trú HK1 (2026-2027)', CreatedBy: 'admin', CreatedAt: '10/12/2026 08:30:00', TotalStudents: 2, Status: 'OPEN', WordUrl: '', PdfZipUrl: '', PdfFolderUrl: '', Note: 'Loại: Thành viên trong hộ', BatchMode: 'SELECTED', CvWordUrl: '', CvPdfUrl: '' }
+      ],
+      registrations: [
+        { RegId: 'HS_261201_01', BatchId: 'DOT_261201', BatchName: 'Đợt đăng ký tạm trú HK1 (2026-2027)', StudentId: 'SV_01', Mssv: 'SV2026001', FullName: 'Nguyễn Hồ Thảo Chi', Dob: '28/02/2006', Gender: 'Nữ', Cccd: '054306000870', Phone: '0912345678', Email: 'sinhvien01@gmail.com', Room: 'A002', RegType: 'THANH_VIEN', HeadName: 'Đàng Nữ Hoàng Phương', HeadCccd: '058305000606', HeadRelation: 'Bạn', Status: 'CHO_KY', HasSignature: false, SignatureDataUrl: '', SignedAt: '', SubmittedAt: '', StaffNote: '', PdfUrl: '' },
+        { RegId: 'HS_261201_02', BatchId: 'DOT_261201', BatchName: 'Đợt đăng ký tạm trú HK1 (2026-2027)', StudentId: 'SV_03', Mssv: '50.01.103.045', FullName: 'Lê Quốc Bảo', Dob: '14/09/2006', Gender: 'Nam', Cccd: '079206003421', Phone: '0908112233', Email: 'sinhvien03@gmail.com', Room: 'E303', RegType: 'THANH_VIEN', HeadName: 'Trần Minh Khôi', HeadCccd: '079204005112', HeadRelation: 'Bạn', Status: 'DA_GUI', HasSignature: true, SignatureDataUrl: '', SignedAt: '10/12/2026 09:15:00', SubmittedAt: '10/12/2026 09:15:00', StaffNote: '', PdfUrl: '' }
+      ],
+      headChanges: [],
+      users: [
+        { Username: 'admin', FullName: 'Quản trị viên KTX Trường ĐH Sư phạm TP.HCM', Role: 'ADMIN', Status: 'ACTIVE', LastLogin: '11/12/2026 08:45:00' },
+        { Username: 'chuyenvien', FullName: 'Chuyên viên Quản lý Hồ sơ KTX', Role: 'STAFF', Status: 'ACTIVE', LastLogin: '10/12/2026 16:20:00' }
+      ],
+      logs: [
+        { Timestamp: '11/12/2026 08:45:12', Username: 'admin', Role: 'ADMIN', Action: 'HARDEN_SPREADSHEET_100', Target: 'ALL_SHEETS', Detail: 'Khóa bảo vệ 9/9 sheet, ẩn 3 sheet hệ thống, bật 100% OTP Email' },
+        { Timestamp: '11/12/2026 08:30:05', Username: 'SV2026001', Role: 'STUDENT', Action: 'LOGIN_EMAIL_OTP', Target: 'SV_01', Detail: 'Xác thực OTP Email si***1@gmail.com thành công' }
+      ],
+      activeStudentId: 'SV_01'
+    };
+
+    function isIsolatedPreviewEnvironment() {
+      const hasGas = (typeof google !== 'undefined' && google.script && google.script.run);
+      if (hasGas) return false;
+      const proto = window.location.protocol || '';
+      const host = window.location.hostname || '';
+      if (proto === 'about:' || proto === 'blob:' || proto === 'file:' || !host || host.includes('googleusercontent.com') || host.includes('scf.usercontent.goog')) {
+        return true;
+      }
+      return false;
+    }
+
+    async function runGAS(fnName, ...args) {
+      // 1. Chạy trực tiếp bên trong Google Apps Script HtmlService
+      if (typeof google !== 'undefined' && google.script && google.script.run) {
+        return new Promise((resolve, reject) => {
+          google.script.run
+            .withSuccessHandler(res => resolve(res))
+            .withFailureHandler(err => reject(new Error(err && err.message ? err.message : String(err))))
+            [fnName](...args);
+        });
+      }
+
+      // 2. Chạy trong chế độ Xem trước trực quan (Canvas / Local file)
+      if (STATE.isPreviewDemo || isIsolatedPreviewEnvironment()) {
+        STATE.isPreviewDemo = true;
+        return demoRunGAS(fnName, ...args);
+      }
+
+      // 3. Chạy trên GitHub Pages / Cloudflare Pages gọi JSON-RPC tới Code.gs doPost(e)
+      try {
+        const resp = await fetch(STATE.gasUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: fnName, args: args })
+        });
+        const data = await resp.json();
+        if (data && data.ok === false && data.error) {
+          throw new Error(data.error);
+        }
+        return data;
+      } catch (err) {
+        throw new Error('Không thể kết nối máy chủ bảo mật Apps Script: ' + (err && err.message ? err.message : String(err)));
+      }
+    }
+
+    function demoMaskEmail(em) {
+      const idx = em.indexOf('@');
+      if (idx <= 1) return '***' + em.slice(idx);
+      return em.slice(0, 2) + '***' + em.charAt(idx - 1) + em.slice(idx);
+    }
+
+    function demoNow() {
+      return new Date().toLocaleString('vi-VN');
+    }
+
+    function demoRunGAS(fnName, ...args) {
+      return new Promise((resolve, reject) => {
+        setTimeout(() => {
+          try {
+            if (fnName === 'apiGetPublicConfig') {
+              return resolve({ ok: true, config: { ...DEMO_DB.config } });
+            }
+            if (fnName === 'apiRequestStudentEmailOtp') {
+              const q = String(args[0] || '').trim().toLowerCase();
+              const stu = DEMO_DB.students.find(s =>
+                s.Email.toLowerCase() === q || s.Mssv.toLowerCase() === q || s.Cccd === q
+              ) || DEMO_DB.students[0];
+              DEMO_DB.activeStudentId = stu.StudentId;
+              DEMO_DB.otpCode = String(Math.floor(100000 + Math.random() * 900000));
+              toast('Mã OTP mô phỏng gửi tới ' + stu.Email + ' là: ' + DEMO_DB.otpCode, 'success');
+              return resolve({
+                ok: true,
+                challengeId: 'DEMO_OTP_CHALLENGE',
+                maskedEmail: demoMaskEmail(stu.Email),
+                studentHint: stu.FullName + ' • Phòng ' + stu.Room,
+                expiresIn: 300,
+                cooldownSeconds: 60
+              });
+            }
+            if (fnName === 'apiVerifyStudentEmailOtp') {
+              const code = String(args[1] || '').trim();
+              if (code !== DEMO_DB.otpCode && code !== '123456') {
+                return resolve({ ok: false, message: 'Mã OTP chưa đúng. Trong bản xem trước, hãy nhập mã ' + DEMO_DB.otpCode + '.' });
+              }
+              const stu = DEMO_DB.students.find(s => s.StudentId === DEMO_DB.activeStudentId) || DEMO_DB.students[0];
+              const user = { username: stu.Mssv, fullName: stu.FullName, role: 'STUDENT', studentId: stu.StudentId, authMethod: 'EMAIL_OTP' };
+              return resolve({ ok: true, token: 'SES.DEMO_STUDENT.HMAC', user, config: { ...DEMO_DB.config } });
+            }
+            if (fnName === 'apiLogin') {
+              const u = String(args[0] || '').trim().toLowerCase();
+              const p = String(args[1] || '');
+              if ((u === 'admin' && p) || u === 'chuyenvien') {
+                const role = u === 'chuyenvien' ? 'STAFF' : 'ADMIN';
+                const user = { username: u, fullName: role === 'ADMIN' ? 'Quản trị viên KTX HCMUE' : 'Chuyên viên Quản lý Hồ sơ', role, studentId: '' };
+                return resolve({ ok: true, token: 'SES.DEMO_ADMIN.HMAC', user, config: { ...DEMO_DB.config } });
+              }
+              return resolve({ ok: false, message: 'Trong chế độ xem trước, dùng tài khoản "admin" (mật khẩu bất kỳ) hoặc bấm nút "Vào nhanh Admin".' });
+            }
+            if (fnName === 'apiGetSession') {
+              const tok = String(args[0] || '');
+              if (tok.includes('DEMO_ADMIN')) {
+                return resolve({ ok: true, user: { username: 'admin', fullName: 'Quản trị viên KTX HCMUE', role: 'ADMIN', studentId: '' }, config: { ...DEMO_DB.config } });
+              }
+              if (tok.includes('DEMO_STUDENT')) {
+                const stu = DEMO_DB.students[0];
+                return resolve({ ok: true, user: { username: stu.Mssv, fullName: stu.FullName, role: 'STUDENT', studentId: stu.StudentId }, config: { ...DEMO_DB.config } });
+              }
+              return resolve({ ok: false });
+            }
+            if (fnName === 'apiLogout') return resolve({ ok: true });
+            if (fnName === 'apiGetStudentPortal') {
+              const stu = DEMO_DB.students.find(s => s.StudentId === (STATE.user && STATE.user.studentId)) || DEMO_DB.students[0];
+              const regs = DEMO_DB.registrations.filter(r => r.StudentId === stu.StudentId);
+              return resolve({ ok: true, student: stu, registrations: regs, agreements: [], config: { ...DEMO_DB.config } });
+            }
+            if (fnName === 'apiStudentUpdateContact') {
+              const stu = DEMO_DB.students.find(s => s.StudentId === (STATE.user && STATE.user.studentId)) || DEMO_DB.students[0];
+              stu.Phone = args[1]; stu.Email = args[2];
+              return resolve({ ok: true, message: 'Đã cập nhật SĐT và Email nhận OTP thành công.' });
+            }
+            if (fnName === 'apiStudentSubmitSignature' || fnName === 'apiAdminSignForStudent') {
+              const regId = args[1];
+              const sig = args[2];
+              const autoApp = fnName === 'apiAdminSignForStudent' ? Boolean(args[3]) : false;
+              const reg = DEMO_DB.registrations.find(r => r.RegId === regId);
+              if (reg) {
+                reg.SignatureDataUrl = sig;
+                reg.HasSignature = true;
+                reg.SignedAt = demoNow();
+                reg.SubmittedAt = demoNow();
+                reg.Status = autoApp ? 'DU_HO_SO' : 'DA_GUI';
+              }
+              return resolve({ ok: true, message: 'Đã lưu chữ ký tách nền PNG & cập nhật hồ sơ thành công!' });
+            }
+            if (fnName === 'apiStudentRecallSubmission') {
+              const reg = DEMO_DB.registrations.find(r => r.RegId === args[1]);
+              if (reg) reg.Status = 'THU_HOI';
+              return resolve({ ok: true, message: 'Đã thu hồi hồ sơ để ký lại.' });
+            }
+            if (fnName === 'apiGetRoomList') return resolve({ ok: true, roomList: [...DEMO_DB.roomList] });
+            if (fnName === 'apiSaveRoomCatalogItem') {
+              const it = args[1];
+              if (!DEMO_DB.roomList.some(r => r.RoomCode === it.RoomCode)) DEMO_DB.roomList.push(it);
+              return resolve({ ok: true, message: 'Đã thêm phòng ' + it.RoomCode + ' vào danh mục.' });
+            }
+            if (fnName === 'apiBulkCreateRoomList') {
+              const p = args[1];
+              let added = 0;
+              for (let n = Number(p.startNum); n <= Number(p.endNum); n++) {
+                const code = p.prefix + String(n).padStart(Number(p.padLength || 2), '0');
+                if (!DEMO_DB.roomList.some(r => r.RoomCode === code)) {
+                  DEMO_DB.roomList.push({ RoomCode: code, Area: p.area || '', Note: '' });
+                  added++;
+                }
+              }
+              return resolve({ ok: true, added, message: 'Đã tạo nhanh ' + added + ' phòng mới.' });
+            }
+            if (fnName === 'apiDeleteRoomCatalogItem') {
+              DEMO_DB.roomList = DEMO_DB.roomList.filter(r => r.RoomCode !== args[1]);
+              return resolve({ ok: true, message: 'Đã xóa phòng ' + args[1] });
+            }
+            if (fnName === 'apiGetRooms') return resolve({ ok: true, rooms: [...DEMO_DB.rooms] });
+            if (fnName === 'apiSaveRoom') {
+              const rm = args[1];
+              const idx = DEMO_DB.rooms.findIndex(x => x.RoomId === rm.RoomId || x.RoomName === rm.RoomName);
+              if (idx >= 0) DEMO_DB.rooms[idx] = { ...DEMO_DB.rooms[idx], ...rm };
+              else DEMO_DB.rooms.push({ ...rm, RoomId: 'PH_' + Date.now(), StudentCount: 0 });
+              return resolve({ ok: true, message: 'Đã lưu thông tin phòng & chủ hộ.' });
+            }
+            if (fnName === 'apiDeleteRoom') {
+              DEMO_DB.rooms = DEMO_DB.rooms.filter(x => x.RoomId !== args[1]);
+              return resolve({ ok: true, message: 'Đã xóa phòng.' });
+            }
+            if (fnName === 'apiGetStudents') {
+              const ids = {}, cccds = {}, mssvs = {};
+              DEMO_DB.registrations.forEach(r => { ids[r.StudentId] = true; cccds[r.Cccd] = true; if (r.Mssv) mssvs[r.Mssv.toLowerCase()] = true; });
+              return resolve({ ok: true, students: [...DEMO_DB.students], registeredKeys: { ids, cccds, mssvs } });
+            }
+            if (fnName === 'apiSaveStudent') {
+              const s = args[1];
+              if (s.StudentId) {
+                const idx = DEMO_DB.students.findIndex(x => x.StudentId === s.StudentId);
+                if (idx >= 0) DEMO_DB.students[idx] = { ...DEMO_DB.students[idx], ...s };
+              } else {
+                DEMO_DB.students.push({ ...s, StudentId: 'SV_' + Date.now() });
+              }
+              return resolve({ ok: true, message: 'Đã lưu hồ sơ sinh viên.' });
+            }
+            if (fnName === 'apiDeleteStudent') {
+              DEMO_DB.students = DEMO_DB.students.filter(x => x.StudentId !== args[1]);
+              return resolve({ ok: true, message: 'Đã xóa sinh viên.' });
+            }
+            if (fnName === 'apiBatchUpdateStudentTempResStatus') {
+              const set = new Set(args[1] || []);
+              DEMO_DB.students.forEach(s => { if (set.has(s.StudentId)) s.TempResStatus = args[2]; });
+              return resolve({ ok: true, message: 'Đã cập nhật trạng thái tạm trú cho ' + set.size + ' sinh viên.' });
+            }
+            if (fnName === 'apiGetDataSvSyncStatus') {
+              return resolve({ ok: true, active: DEMO_DB.autoSync, lastSyncAt: '11/12/2026 08:40:00', lastSyncMsg: 'Đồng bộ an toàn' });
+            }
+            if (fnName === 'apiToggleDataSvAutoSync') {
+              DEMO_DB.autoSync = Boolean(args[1]);
+              return resolve({ ok: true, active: DEMO_DB.autoSync, message: DEMO_DB.autoSync ? 'Đã bật tự động đồng bộ 10 phút.' : 'Đã tắt tự động đồng bộ.' });
+            }
+            if (fnName === 'apiSyncFromDataSV') return resolve({ ok: true, message: 'Đồng bộ từ Data SV hoàn tất (không xóa hồ sơ cũ).' });
+            if (fnName === 'apiGetBatches') {
+              const list = DEMO_DB.batches.map(b => {
+                const regs = DEMO_DB.registrations.filter(r => r.BatchId === b.BatchId);
+                return {
+                  ...b,
+                  Stats: {
+                    total: regs.length,
+                    choKy: regs.filter(r => r.Status === 'CHO_KY').length,
+                    daGui: regs.filter(r => r.Status === 'DA_GUI').length,
+                    thuHoi: regs.filter(r => r.Status === 'THU_HOI').length,
+                    boSung: regs.filter(r => r.Status === 'YEU_CAU_BO_SUNG').length,
+                    duHoSo: regs.filter(r => r.Status === 'DU_HO_SO').length
+                  }
+                };
+              });
+              return resolve({ ok: true, batches: list });
+            }
+            if (fnName === 'apiCreateBatch') {
+              const p = args[1];
+              const bId = 'DOT_' + Math.floor(1000 + Math.random() * 9000);
+              const bName = p.batchName || ('Đợt tạm trú ' + demoNow());
+              let targets = [];
+              if (p.studentIds) targets = DEMO_DB.students.filter(s => p.studentIds.includes(s.StudentId));
+              else if (p.roomNames) targets = DEMO_DB.students.filter(s => p.roomNames.includes(s.Room));
+              if (targets.length === 0) targets = [DEMO_DB.students[0]];
+              DEMO_DB.batches.unshift({ BatchId: bId, BatchName: bName, CreatedBy: 'admin', CreatedAt: demoNow(), TotalStudents: targets.length, Status: 'OPEN', Note: p.note || '', BatchMode: p.mode });
+              targets.forEach((s, i) => {
+                DEMO_DB.registrations.unshift({
+                  RegId: 'HS_' + Date.now() + '_' + i, BatchId: bId, BatchName: bName, StudentId: s.StudentId,
+                  Mssv: s.Mssv, FullName: s.FullName, Dob: s.Dob, Gender: s.Gender, Cccd: s.Cccd, Phone: s.Phone, Email: s.Email,
+                  Room: s.Room, RegType: p.regType, HeadName: 'Đàng Nữ Hoàng Phương', HeadCccd: '058305000606', HeadRelation: 'Bạn',
+                  Status: 'CHO_KY', HasSignature: false, SignatureDataUrl: ''
+                });
+              });
+              return resolve({ ok: true, message: 'Đã tạo đợt hồ sơ cho ' + targets.length + ' sinh viên & gửi mail mời ký OTP!' });
+            }
+            if (fnName === 'apiGetRegistrations') {
+              const f = args[1] || {};
+              let list = [...DEMO_DB.registrations];
+              if (f.batchId && f.batchId !== 'ALL') list = list.filter(r => r.BatchId === f.batchId);
+              if (f.status && f.status !== 'ALL') {
+                if (f.status === 'CHUA_KY') list = list.filter(r => isRegUnsignedClient(r));
+                else list = list.filter(r => r.Status === f.status);
+              }
+              if (f.room && f.room !== 'ALL') list = list.filter(r => r.Room === f.room);
+              return resolve({ ok: true, registrations: list });
+            }
+            if (fnName === 'apiVerifyRegistration') {
+              const p = args[1];
+              const r = DEMO_DB.registrations.find(x => x.RegId === p.regId);
+              if (r) { r.Status = p.decision; r.StaffNote = p.staffNote || ''; }
+              return resolve({ ok: true, message: p.decision === 'DU_HO_SO' ? 'Đã tích duyệt ĐỦ HỒ SƠ.' : 'Đã trả hồ sơ kèm ghi chú.' });
+            }
+            if (fnName === 'apiBatchVerifyRegistrations') {
+              const set = new Set(args[1] || []);
+              let cnt = 0;
+              DEMO_DB.registrations.forEach(r => { if (set.has(r.RegId)) { r.Status = args[2]; cnt++; } });
+              return resolve({ ok: true, message: 'Đã tích duyệt ' + cnt + ' hồ sơ.' });
+            }
+            if (fnName === 'apiDeleteRegistration') {
+              DEMO_DB.registrations = DEMO_DB.registrations.filter(r => r.RegId !== args[1]);
+              return resolve({ ok: true, message: 'Đã xóa hồ sơ.' });
+            }
+            if (fnName === 'apiBatchDeleteRegistrations') {
+              const set = new Set(args[1] || []);
+              DEMO_DB.registrations = DEMO_DB.registrations.filter(r => !(set.has(r.RegId) && r.Status === 'CHO_KY'));
+              return resolve({ ok: true, message: 'Đã xóa các hồ sơ chưa ký được chọn.' });
+            }
+            if (fnName === 'apiSendReminderEmails' || fnName === 'apiSendBatchReminderEmails') {
+              return resolve({ ok: true, message: 'Đã gửi Email thông báo mời sinh viên xác thực OTP & ký hồ sơ!' });
+            }
+            if (fnName === 'apiGetHeadChanges') return resolve({ ok: true, items: [...DEMO_DB.headChanges] });
+            if (fnName === 'apiGetUsers') return resolve({ ok: true, users: [...DEMO_DB.users] });
+            if (fnName === 'apiSaveUser') {
+              const u = args[1];
+              DEMO_DB.users.push({ Username: u.Username, FullName: u.FullName, Role: u.Role, Status: 'ACTIVE', LastLogin: '-' });
+              return resolve({ ok: true, message: 'Đã lưu tài khoản nội bộ với băm HMAC-SHA256.' });
+            }
+            if (fnName === 'apiGetConfig') return resolve({ ok: true, config: { ...DEMO_DB.config } });
+            if (fnName === 'apiSaveConfig') {
+              Object.assign(DEMO_DB.config, args[1] || {});
+              return resolve({ ok: true, config: { ...DEMO_DB.config }, message: 'Đã lưu toàn bộ cài đặt hệ thống.' });
+            }
+            if (fnName === 'apiGetLogs') return resolve({ ok: true, logs: [...DEMO_DB.logs] });
+            if (fnName === 'apiGetSecurityStatus') {
+              return resolve({
+                ok: true,
+                security: {
+                  isPrivateSpreadsheet: true,
+                  sharingAccess: 'PRIVATE',
+                  externalEditorsCount: 0,
+                  externalViewersCount: 0,
+                  protectedSheetsCount: 9,
+                  totalCoreSheets: 9,
+                  hiddenSensitiveCount: 3,
+                  studentAuthMode: 'EMAIL_OTP_ONLY',
+                  legacyStudentAccountsActive: 0,
+                  hmacSessionEnabled: true,
+                  formulaInjectionGuard: true,
+                  keyVersion: DEMO_DB.keyVersion
+                }
+              });
+            }
+            if (fnName === 'apiHardenSpreadsheetSecurity') {
+              DEMO_DB.securityHardened = true;
+              return resolve({
+                ok: true,
+                message: 'Đã kích hoạt Bảo mật Trang tính 100%: Khóa Private file Sheet, khóa bảo vệ 9/9 bảng dữ liệu, ẩn 3 bảng hệ thống và chuyển toàn bộ sinh viên sang OTP Email!'
+              });
+            }
+            if (fnName === 'apiRotateSecurityKeys') {
+              DEMO_DB.keyVersion = String(Number(DEMO_DB.keyVersion) + 1);
+              return resolve({
+                ok: true,
+                token: STATE.token,
+                message: 'Đã xoay vòng khóa ký phiên HMAC (v' + DEMO_DB.keyVersion + ') và thu hồi toàn bộ phiên cũ!'
+              });
+            }
+            return resolve({ ok: true, message: 'Thao tác hoàn tất (Chế độ Xem trước).' });
+          } catch (e) {
+            reject(e);
+          }
+        }, 180);
+      });
+    }
+
+    // =========================================================================
+    // TIỆN ÍCH GIAO DIỆN CHUNG
+    // =========================================================================
+    function showLoading(msg = 'Đang xử lý...') {
+      document.getElementById('loadingText').textContent = msg;
+      document.getElementById('globalLoading').classList.remove('hidden');
+    }
+    function hideLoading() {
+      document.getElementById('globalLoading').classList.add('hidden');
+    }
+
+    function toast(msg, type = 'success') {
+      const el = document.createElement('div');
+      const colors = type === 'error'
+        ? 'bg-rose-600 text-white border-rose-500'
+        : (type === 'warn' ? 'bg-amber-500 text-white border-amber-400' : 'bg-slate-900 text-white border-slate-700');
+      el.className = `${colors} pointer-events-auto border px-4 py-3 rounded-2xl shadow-xl text-xs sm:text-sm font-semibold transition flex items-center gap-2.5`;
+      el.textContent = msg;
+      document.getElementById('toastContainer').appendChild(el);
+      setTimeout(() => el.remove(), 4500);
+    }
+
+    function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
+    function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+    function esc(s) {
+      return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function toggleMobileSidebar(open) {
+      const sb = document.getElementById('appSidebar');
+      const bd = document.getElementById('mobileSidebarBackdrop');
+      if (!sb || !bd) return;
+      if (open) {
+        sb.classList.remove('-translate-x-full');
+        bd.classList.remove('hidden');
+      } else {
+        sb.classList.add('-translate-x-full');
+        bd.classList.add('hidden');
+      }
+    }
+
+    function applyBrandingFromConfig(cfg) {
+      const c = cfg || {};
+      const legacyTitles = ['ĐĂNG KÝ TẠM TRÚ', 'ĐĂNG KÝ TẠM TRÚ KÝ TÚC XÁ'];
+      const rawAppTitle = String(c.APP_TITLE || '').trim();
+      const appTitle = (!rawAppTitle || legacyTitles.includes(rawAppTitle.toUpperCase()))
+        ? 'QUẢN LÝ HỒ SƠ ĐĂNG KÝ TẠM TRÚ'
+        : rawAppTitle;
+      document.getElementById('loginTitleText').textContent = appTitle;
+
+      if (c.TEN_DON_VI) {
+        document.getElementById('loginUnitText').textContent = c.TEN_DON_VI;
+        document.getElementById('headerUnitName').textContent = c.TEN_DON_VI;
+      }
+      if (c.LOGIN_SUBTITLE) document.getElementById('loginSubtitleText').textContent = c.LOGIN_SUBTITLE;
+
+      const rawHint = String(c.LOGIN_HINT || '').trim();
+      const hintText = (!rawHint || rawHint.includes('Số định danh cá nhân (CCCD) được cấp'))
+        ? 'Sinh viên đăng nhập bảo mật bằng Mã xác thực OTP gửi qua Email sinh viên đã đăng ký.'
+        : rawHint;
+      document.getElementById('loginHintText').textContent = hintText;
+
+      const rawHeader = String(c.HEADER_TITLE || '').trim();
+      const headerTitle = (!rawHeader || rawHeader === 'Quản lý Phiếu Đăng ký Tạm trú (Mẫu CT01 - 2026)' || legacyTitles.includes(rawHeader.toUpperCase()))
+        ? 'Quản lý Hồ sơ Đăng ký Tạm trú'
+        : rawHeader;
+      document.getElementById('headerTitleText').textContent = headerTitle;
+      document.title = headerTitle + (c.TEN_DON_VI ? ' - ' + c.TEN_DON_VI : '');
+    }
+
+    function getInitialDirectSignPayload() {
+      // 1. Ưu tiên đọc từ query URL (trên Cloudflare Pages / GitHub Pages)
+      try {
+        const sp = new URLSearchParams(window.location.search || '');
+        if (sp.get('action') && sp.get('sigToken')) {
+          return {
+            action: sp.get('action') || '',
+            regId: sp.get('regId') || '',
+            changeId: sp.get('changeId') || '',
+            cccd: sp.get('cccd') || '',
+            idx: sp.get('idx') || '',
+            sigToken: sp.get('sigToken') || ''
+          };
+        }
+      } catch (e) {}
+      // 2. Đọc từ tag JSON được Google Apps Script HtmlService inject
+      try {
+        const el = document.getElementById('gasDirectSignPayload');
+        if (el && el.textContent && !el.textContent.includes('directSignJson')) {
+          const parsed = JSON.parse(el.textContent);
+          if (parsed && parsed.action) return parsed;
+        }
+      } catch (e) {}
+      return null;
+    }
+
+    // =========================================================================
+    // ĐĂNG NHẬP SINH VIÊN BẰNG OTP EMAIL & ĐĂNG NHẬP NỘI BỘ ADMIN/STAFF
+    // =========================================================================
+    function switchLoginAuthMode(mode) {
+      const isStudent = mode === 'STUDENT_OTP';
+      document.getElementById('studentOtpAuthPanel').classList.toggle('hidden', !isStudent);
+      document.getElementById('loginForm').classList.toggle('hidden', isStudent);
+      document.getElementById('authModeStudentBtn').className = isStudent
+        ? 'flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition bg-white text-blue-900 shadow-sm'
+        : 'flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold transition text-slate-600 hover:text-slate-900';
+      document.getElementById('authModeStaffBtn').className = !isStudent
+        ? 'flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition bg-white text-slate-900 shadow-sm'
+        : 'flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold transition text-slate-600 hover:text-slate-900';
+    }
+
+    function toggleLoginPwdVisibility() {
+      const inp = document.getElementById('loginPassword');
+      inp.type = inp.type === 'password' ? 'text' : 'password';
+    }
+
+    function initOtpInputsBehavior() {
+      const boxes = [];
+      for (let i = 0; i < 6; i++) {
+        const el = document.getElementById('otpDigit' + i);
+        if (el) boxes.push(el);
+      }
+      boxes.forEach((box, idx) => {
+        box.addEventListener('input', (e) => {
+          const val = String(e.target.value || '').replace(/[^0-9]/g, '');
+          e.target.value = val ? val.slice(-1) : '';
+          if (e.target.value && idx < 5) boxes[idx + 1].focus();
+        });
+        box.addEventListener('keydown', (e) => {
+          if (e.key === 'Backspace' && !box.value && idx > 0) {
+            boxes[idx - 1].focus();
+          }
+        });
+        box.addEventListener('paste', (e) => {
+          e.preventDefault();
+          const pasted = ((e.clipboardData || window.clipboardData).getData('text') || '').replace(/[^0-9]/g, '').slice(0, 6);
+          if (!pasted) return;
+          for (let k = 0; k < 6; k++) {
+            boxes[k].value = pasted[k] || '';
+          }
+          const focusIdx = Math.min(5, pasted.length);
+          boxes[focusIdx].focus();
+        });
+      });
+    }
+
+    function collectOtpCodeFromBoxes() {
+      let code = '';
+      for (let i = 0; i < 6; i++) {
+        const el = document.getElementById('otpDigit' + i);
+        code += String(el ? el.value : '').trim();
+      }
+      return code;
+    }
+
+    function clearOtpBoxes() {
+      for (let i = 0; i < 6; i++) {
+        const el = document.getElementById('otpDigit' + i);
+        if (el) el.value = '';
+      }
+    }
+
+    function stopOtpTimers() {
+      if (STATE.otpTimerId) { clearInterval(STATE.otpTimerId); STATE.otpTimerId = null; }
+      if (STATE.otpResendTimerId) { clearInterval(STATE.otpResendTimerId); STATE.otpResendTimerId = null; }
+    }
+
+    function startOtpCountdowns(expiresSec, cooldownSec) {
+      stopOtpTimers();
+      STATE.otpRemainSec = expiresSec || 300;
+      STATE.otpResendSec = cooldownSec || 60;
+
+      const updateExpText = () => {
+        const m = String(Math.floor(STATE.otpRemainSec / 60)).padStart(2, '0');
+        const s = String(STATE.otpRemainSec % 60).padStart(2, '0');
+        const el = document.getElementById('otpCountdownText');
+        if (el) el.textContent = m + ':' + s;
+      };
+      const updateResendBtn = () => {
+        const btn = document.getElementById('btnResendOtp');
+        if (!btn) return;
+        if (STATE.otpResendSec > 0) {
+          btn.disabled = true;
+          btn.textContent = 'Gửi lại mã (' + STATE.otpResendSec + 's)';
+        } else {
+          btn.disabled = false;
+          btn.textContent = 'Gửi lại mã OTP mới';
+        }
+      };
+
+      updateExpText();
+      updateResendBtn();
+
+      STATE.otpTimerId = setInterval(() => {
+        if (STATE.otpRemainSec > 0) {
+          STATE.otpRemainSec--;
+          updateExpText();
+        } else {
+          clearInterval(STATE.otpTimerId);
+          STATE.otpTimerId = null;
+        }
+      }, 1000);
+
+      STATE.otpResendTimerId = setInterval(() => {
+        if (STATE.otpResendSec > 0) {
+          STATE.otpResendSec--;
+          updateResendBtn();
+        } else {
+          clearInterval(STATE.otpResendTimerId);
+          STATE.otpResendTimerId = null;
+        }
+      }, 1000);
+    }
+
+    function backToOtpStep1() {
+      stopOtpTimers();
+      document.getElementById('otpVerifyForm').classList.add('hidden');
+      document.getElementById('otpRequestForm').classList.remove('hidden');
+      document.getElementById('otpVerifyError').classList.add('hidden');
+    }
+
+    async function requestStudentOtpFlow(identifier) {
+      const errBox = document.getElementById('otpRequestError');
+      errBox.classList.add('hidden');
+      try {
+        showLoading('Đang kiểm tra hồ sơ & gửi mã OTP qua Email...');
+        const res = await runGAS('apiRequestStudentEmailOtp', identifier);
+        if (!res || !res.ok) {
+          errBox.textContent = (res && res.message) ? res.message : 'Không thể gửi mã OTP.';
+          errBox.classList.remove('hidden');
+          return;
+        }
+        STATE.otpChallengeId = res.challengeId;
+        STATE.otpIdentifier = identifier;
+        document.getElementById('otpSentMaskedEmail').textContent = res.maskedEmail || identifier;
+        document.getElementById('otpSentStudentHint').textContent = res.studentHint || 'Đã gửi mã xác thực OTP';
+        document.getElementById('otpRequestForm').classList.add('hidden');
+        document.getElementById('otpVerifyForm').classList.remove('hidden');
+        document.getElementById('otpVerifyError').classList.add('hidden');
+        clearOtpBoxes();
+        startOtpCountdowns(res.expiresIn || 300, res.cooldownSeconds || 60);
+        setTimeout(() => { const b0 = document.getElementById('otpDigit0'); if (b0) b0.focus(); }, 80);
+      } catch (err) {
+        errBox.textContent = err.message;
+        errBox.classList.remove('hidden');
+      } finally {
+        hideLoading();
+      }
+    }
+
+    async function resendStudentOtp() {
+      if (!STATE.otpIdentifier) return;
+      await requestStudentOtpFlow(STATE.otpIdentifier);
+    }
+
+    async function quickDemoFillStudent() {
+      switchLoginAuthMode('STUDENT_OTP');
+      document.getElementById('otpIdentifierInput').value = 'sinhvien01@gmail.com';
+      await requestStudentOtpFlow('sinhvien01@gmail.com');
+      const code = DEMO_DB.otpCode || '123456';
+      for (let i = 0; i < 6; i++) {
+        const box = document.getElementById('otpDigit' + i);
+        if (box) box.value = code[i] || '';
+      }
+    }
+
+    async function quickDemoLoginAdmin() {
+      STATE.isPreviewDemo = true;
+      showLoading('Đang mở không gian Quản trị viên...');
+      const res = await runGAS('apiLogin', 'admin', 'Admin@123');
+      hideLoading();
+      if (res && res.ok) {
+        STATE.token = res.token;
+        STATE.user = res.user;
+        STATE.config = res.config || {};
+        safeSetStorage('ktx_ct01_token', res.token);
+        enterApp();
+      }
+    }
+
+    // =========================================================================
+    // KHỞI ĐỘNG ỨNG DỤNG
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', async () => {
+      refreshIcons();
+      initDrawCanvas();
+      initOtpInputsBehavior();
+      document.getElementById('exportSignDate').value = new Date().toISOString().slice(0, 10);
+
+      if (isIsolatedPreviewEnvironment()) {
+        document.getElementById('previewQuickBar').classList.remove('hidden');
+      }
+
+      // Kiểm tra liên kết ký trực tiếp từ Email
+      const ds = getInitialDirectSignPayload();
+      window.__DIRECT_SIGN__ = ds;
+      if (ds && ds.action === 'directSign' && ds.regId && ds.sigToken) {
+        await initDirectSignMode(ds.regId, ds.sigToken);
+        return;
+      }
+      if (ds && ds.action === 'signAgreement' && ds.changeId && ds.sigToken) {
+        await initAgreementSignMode(ds.changeId, ds.cccd || '', ds.sigToken, ds.idx || '');
+        return;
+      }
+      if (typeof google !== 'undefined' && google.script && google.script.url && google.script.url.getLocation) {
+        const handledByLoc = await new Promise(resolve => {
+          try {
+            google.script.url.getLocation(async loc => {
+              const lp = (loc && loc.parameter) ? loc.parameter : {};
+              if (lp.action === 'signAgreement' && lp.changeId && lp.sigToken) {
+                window.__DIRECT_SIGN__ = lp;
+                await initAgreementSignMode(lp.changeId, lp.cccd || '', lp.sigToken, lp.idx || '');
+                resolve(true);
+              } else if (lp.action === 'directSign' && lp.regId && lp.sigToken) {
+                window.__DIRECT_SIGN__ = lp;
+                await initDirectSignMode(lp.regId, lp.sigToken);
+                resolve(true);
+              } else {
+                resolve(false);
+              }
+            });
+          } catch (e) { resolve(false); }
+        });
+        if (handledByLoc) return;
+      }
+
+      try {
+        const pub = await runGAS('apiGetPublicConfig');
+        if (pub && pub.ok) {
+          STATE.config = pub.config || {};
+          applyBrandingFromConfig(STATE.config);
+        }
+      } catch (e) {}
+
+      if (STATE.token) {
+        try {
+          showLoading('Đang xác thực phiên bảo mật HMAC...');
+          const res = await runGAS('apiGetSession', STATE.token);
+          if (res && res.ok) {
+            STATE.user = res.user;
+            STATE.config = res.config || STATE.config;
+            applyBrandingFromConfig(STATE.config);
+            enterApp();
+          } else {
+            safeRemoveStorage('ktx_ct01_token');
+            STATE.token = '';
+          }
+        } catch (e) {
+          safeRemoveStorage('ktx_ct01_token');
+          STATE.token = '';
+        } finally {
+          hideLoading();
+        }
+      }
+    });
+
+    // Submit Bước 1 OTP Sinh viên
+    document.getElementById('otpRequestForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const identifier = document.getElementById('otpIdentifierInput').value.trim();
+      if (!identifier) return;
+      await requestStudentOtpFlow(identifier);
+    });
+
+    // Submit Bước 2 Xác thực 6 số OTP Sinh viên
+    document.getElementById('otpVerifyForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errBox = document.getElementById('otpVerifyError');
+      errBox.classList.add('hidden');
+      const otpCode = collectOtpCodeFromBoxes();
+      if (otpCode.length !== 6) {
+        errBox.textContent = 'Vui lòng nhập đủ 6 chữ số OTP từ Email của bạn.';
+        errBox.classList.remove('hidden');
+        return;
+      }
+      try {
+        showLoading('Đang xác thực mã OTP một lần...');
+        const res = await runGAS('apiVerifyStudentEmailOtp', STATE.otpChallengeId, otpCode);
+        if (!res || !res.ok) {
+          errBox.textContent = (res && res.message) ? res.message : 'Xác thực OTP không thành công.';
+          errBox.classList.remove('hidden');
+          if (res && res.expired) backToOtpStep1();
+          return;
+        }
+        stopOtpTimers();
+        STATE.token = res.token;
+        STATE.user = res.user;
+        STATE.config = res.config || STATE.config;
+        safeSetStorage('ktx_ct01_token', res.token);
+        applyBrandingFromConfig(STATE.config);
+        toast('Xác thực OTP thành công! Chào mừng ' + (STATE.user.fullName || 'bạn') + '.');
+        enterApp(res.bootstrap || null);
+      } catch (err) {
+        errBox.textContent = err.message;
+        errBox.classList.remove('hidden');
+      } finally {
+        hideLoading();
+      }
+    });
+
+    // Submit Đăng nhập Quản trị / Chuyên viên
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errBox = document.getElementById('loginError');
+      errBox.classList.add('hidden');
+      const u = document.getElementById('loginUsername').value.trim();
+      const p = document.getElementById('loginPassword').value;
+      try {
+        showLoading('Đang xác thực tài khoản nội bộ...');
+        const res = await runGAS('apiLogin', u, p);
+        if (!res || !res.ok) {
+          if (res && res.requireOtp) {
+            switchLoginAuthMode('STUDENT_OTP');
+            document.getElementById('otpIdentifierInput').value = u;
+            toast(res.message, 'warn');
+            return;
+          }
+          errBox.textContent = res ? res.message : 'Đăng nhập thất bại.';
+          errBox.classList.remove('hidden');
+          return;
+        }
+        STATE.token = res.token;
+        STATE.user = res.user;
+        STATE.config = res.config || {};
+        safeSetStorage('ktx_ct01_token', res.token);
+        applyBrandingFromConfig(STATE.config);
+        enterApp();
+      } catch (err) {
+        errBox.textContent = err.message;
+        errBox.classList.remove('hidden');
+      } finally {
+        hideLoading();
+      }
+    });
+
+    async function handleLogout() {
+      stopAutoRefreshTimer();
+      stopOtpTimers();
+      try { await runGAS('apiLogout', STATE.token); } catch (e) {}
+      safeRemoveStorage('ktx_ct01_token');
+      STATE.token = '';
+      STATE.user = null;
+      document.getElementById('appView').classList.add('hidden');
+      document.getElementById('loginView').classList.remove('hidden');
+      document.getElementById('loginPassword').value = '';
+      backToOtpStep1();
+    }
+
+    function enterApp(portalBootstrap = null) {
+      document.getElementById('loginView').classList.add('hidden');
+      document.getElementById('appView').classList.remove('hidden');
+      applyBrandingFromConfig(STATE.config);
+
+      const fullName = STATE.user.fullName || STATE.user.username || 'Người dùng';
+      document.getElementById('headerUserName').textContent = fullName;
+      const initials = fullName.trim().split(/\s+/).slice(-2).map(w => w.charAt(0).toUpperCase()).join('') || 'U';
+      document.getElementById('headerAvatar').textContent = initials;
+
+      const isStudent = STATE.user.role === 'STUDENT';
+      const isAdmin = STATE.user.role === 'ADMIN';
+      const isAdminOrStaff = isAdmin || STATE.user.role === 'STAFF';
+
+      const roleLabel = isAdmin ? 'Quản trị viên (Toàn quyền)' : (STATE.user.role === 'STAFF' ? 'Chuyên viên kiểm tra' : 'Sinh viên • OTP Verified');
+      document.getElementById('headerUserRole').textContent = roleLabel;
+
+      // Ẩn nút Đổi mật khẩu và Sidebar quản trị đối với Sinh viên (vì SV dùng Passwordless OTP Email)
+      document.getElementById('btnHeaderChangePwd').classList.toggle('hidden', isStudent);
+      document.getElementById('appSidebar').classList.toggle('hidden', isStudent);
+      document.getElementById('btnMobileMenu').classList.toggle('hidden', isStudent);
+
+      const nav = document.getElementById('mainNav');
+      let groups = [];
+      if (isStudent) {
+        groups = [
+          { title: 'Cổng Sinh viên', items: [{ id: 'student-portal', label: 'Hồ sơ tạm trú của tôi', icon: 'file-signature' }] }
+        ];
+      } else if (STATE.user.role === 'STAFF') {
+        groups = [
+          {
+            title: 'Nghiệp vụ Hồ sơ',
+            items: [
+              { id: 'review', label: 'Duyệt hồ sơ CT01', icon: 'check-square' },
+              { id: 'batches', label: 'Tạo & Xuất CT01', icon: 'folder-plus' },
+              { id: 'extend', label: 'Gia hạn tạm trú', icon: 'calendar-plus' },
+              { id: 'delete-temp', label: 'Xóa tạm trú ra trường', icon: 'user-minus' },
+              { id: 'change-head', label: 'Thay đổi chủ hộ', icon: 'users' }
+            ]
+          },
+          {
+            title: 'Tra cứu & Xuất Excel',
+            items: [
+              { id: 'students', label: 'Data Sinh viên', icon: 'graduation-cap' }
+            ]
+          }
+        ];
+      } else {
+        groups = [
+          {
+            title: 'Nghiệp vụ Hồ sơ',
+            items: [
+              { id: 'review', label: 'Duyệt hồ sơ CT01', icon: 'check-square' },
+              { id: 'batches', label: 'Tạo & Xuất CT01', icon: 'folder-plus' },
+              { id: 'extend', label: 'Gia hạn tạm trú', icon: 'calendar-plus' },
+              { id: 'delete-temp', label: 'Xóa tạm trú ra trường', icon: 'user-minus' },
+              { id: 'change-head', label: 'Thay đổi chủ hộ', icon: 'users' }
+            ]
+          },
+          {
+            title: 'Dữ liệu Nguồn',
+            items: [
+              { id: 'rooms', label: 'Phòng & Chủ hộ', icon: 'building-2' },
+              { id: 'students', label: 'Data Sinh viên', icon: 'graduation-cap' }
+            ]
+          },
+          {
+            title: 'Hệ thống & Bảo mật',
+            items: [
+              { id: 'users', label: 'Tài khoản nội bộ', icon: 'user-cog' },
+              { id: 'config', label: 'Cài đặt & Bảo mật 100%', icon: 'shield-check' }
+            ]
+          }
+        ];
+      }
+
+      const flatTabs = [];
+      nav.innerHTML = groups.map(g => {
+        const btns = g.items.map(t => {
+          flatTabs.push(t);
+          return `
+            <button type="button" onclick="switchTab('${t.id}')" id="nav-${t.id}" class="nav-item-btn">
+              <i data-lucide="${t.icon}" class="w-4 h-4 shrink-0"></i>
+              <span class="truncate">${t.label}</span>
+            </button>
+          `;
+        }).join('');
+        return `
+          <div class="mb-3">
+            <div class="px-3 py-1.5 text-[10.5px] font-extrabold uppercase tracking-wider text-slate-400">${g.title}</div>
+            <div class="space-y-1">${btns}</div>
+          </div>
+        `;
+      }).join('');
+
+      document.getElementById('createBatchCard').classList.toggle('hidden', !isAdminOrStaff);
+      document.getElementById('stuAdminActions').classList.toggle('hidden', !isAdmin);
+      document.getElementById('roomAdminActions').classList.toggle('hidden', !isAdmin);
+      document.getElementById('roomCatalogCard').classList.toggle('hidden', !isAdmin);
+      document.getElementById('createHeadChangeCard').classList.toggle('hidden', !isAdminOrStaff);
+      document.getElementById('stuBulkStatusBar').classList.toggle('hidden', !isAdmin);
+      document.getElementById('btnBatchDeleteReg').classList.toggle('hidden', !isAdminOrStaff);
+
+      refreshIcons();
+
+      if (isStudent && portalBootstrap && portalBootstrap.ok) {
+        STATE.activeTabId = 'student-portal';
+        document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+        document.getElementById('tab-student-portal').classList.remove('hidden');
+        renderStudentPortalData(portalBootstrap);
+      } else if (flatTabs.length > 0) {
+        switchTab(flatTabs[0].id);
+      }
+      startAutoRefreshTimer();
+    }
+
+    function switchTab(tabId) {
+      STATE.activeTabId = tabId;
+      toggleMobileSidebar(false);
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+      document.querySelectorAll('.nav-item-btn').forEach(b => b.classList.remove('active'));
+      const panel = document.getElementById('tab-' + tabId);
+      const btn = document.getElementById('nav-' + tabId);
+      if (panel) panel.classList.remove('hidden');
+      if (btn) btn.classList.add('active');
+
+      if (tabId === 'student-portal') loadStudentPortal();
+      if (tabId === 'review') { loadRoomList(); loadBatches().then(loadRegistrations); }
+      if (tabId === 'batches') { loadRoomList(); loadStudents(); loadRooms(); loadBatches(); }
+      if (tabId === 'extend') { loadRoomList(); loadStudents().then(() => { renderExtendStudentPicker(); renderExtendRoomPicker(); }); loadRooms(); loadBatches().then(renderExtendBatchesList); }
+      if (tabId === 'delete-temp') { loadRoomList(); loadStudents().then(() => { renderDeleteTempStudentPicker(); renderDeleteTempRoomPicker(); }); loadRooms(); loadBatches().then(renderDeleteTempBatchesList); }
+      if (tabId === 'rooms') { loadRoomList(); loadStudents(); loadRooms(); }
+      if (tabId === 'change-head') { loadRoomList(); loadStudents(); loadRooms(); loadHeadChanges(); }
+      if (tabId === 'students') { loadRoomList(); loadStudents(); }
+      if (tabId === 'users') loadUsers();
+      if (tabId === 'config') { loadSecurityStatus(); loadConfig(); loadLogs(); }
+    }
+
+    // =========================================================================
+    // TRUNG TÂM BẢO MẬT TRANG TÍNH 100% (ADMIN)
+    // =========================================================================
+    async function loadSecurityStatus() {
+      try {
+        const res = await runGAS('apiGetSecurityStatus', STATE.token);
+        if (!res || !res.ok || !res.security) return;
+        const sec = res.security;
+        const box = document.getElementById('securityAuditCards');
+        if (!box) return;
+        box.innerHTML = `
+          <div class="bg-white/10 border border-white/15 rounded-xl p-3.5">
+            <div class="text-[11px] text-blue-200">Quyền truy cập File Sheet</div>
+            <div class="text-sm font-extrabold ${sec.isPrivateSpreadsheet ? 'text-emerald-300' : 'text-amber-300'} mt-1">
+              ${sec.isPrivateSpreadsheet ? 'PRIVATE 100%' : ('CẦN KHÓA (' + esc(sec.sharingAccess) + ')')}
+            </div>
+            <div class="text-[11px] text-slate-300 mt-0.5">Không lộ ID • Không link công khai</div>
+          </div>
+          <div class="bg-white/10 border border-white/15 rounded-xl p-3.5">
+            <div class="text-[11px] text-blue-200">Khóa vùng SheetProtection</div>
+            <div class="text-sm font-extrabold text-emerald-300 mt-1">
+              Đã khóa ${sec.protectedSheetsCount}/${sec.totalCoreSheets} bảng lõi
+            </div>
+            <div class="text-[11px] text-slate-300 mt-0.5">Đã ẩn ${sec.hiddenSensitiveCount}/3 bảng nhạy cảm</div>
+          </div>
+          <div class="bg-white/10 border border-white/15 rounded-xl p-3.5">
+            <div class="text-[11px] text-blue-200">Xác thực Sinh viên</div>
+            <div class="text-sm font-extrabold text-emerald-300 mt-1">100% OTP EMAIL</div>
+            <div class="text-[11px] text-slate-300 mt-0.5">${sec.legacyStudentAccountsActive > 0 ? ('Còn ' + sec.legacyStudentAccountsActive + ' TK cũ chờ khóa') : 'Đã tắt toàn bộ mật khẩu CCCD cũ'}</div>
+          </div>
+          <div class="bg-white/10 border border-white/15 rounded-xl p-3.5">
+            <div class="text-[11px] text-blue-200">Phiên HMAC &amp; Chống Injection</div>
+            <div class="text-sm font-extrabold text-emerald-300 mt-1">HMAC-SHA256 (v${esc(sec.keyVersion || '1')})</div>
+            <div class="text-[11px] text-slate-300 mt-0.5">Chặn =IMPORTRANGE / công thức độc</div>
+          </div>
+        `;
+      } catch (e) {}
+    }
+
+    async function hardenSpreadsheetSecurityUI() {
+      const ok = await uiConfirm(
+        'Hệ thống sẽ thực hiện đồng bộ 4 lớp khóa bảo vệ:\n' +
+        '1. Đưa file Google Sheets & thư mục chữ ký về chế độ PRIVATE 100%.\n' +
+        '2. Khóa chỉnh sửa (SheetProtection) toàn bộ 9 bảng dữ liệu (chỉ Chủ sở hữu được sửa).\n' +
+        '3. Ẩn các bảng nhạy cảm (Users, Config, Logs) khỏi giao diện trang tính.\n' +
+        '4. Vô hiệu hóa toàn bộ mật khẩu CCCD cũ của sinh viên, chuyển 100% sang OTP Email.',
+        'Kích hoạt Khóa Bảo mật Trang tính 100%',
+        'Kích hoạt ngay'
+      );
+      if (!ok) return;
+      try {
+        showLoading('Đang khóa bảo vệ toàn bộ trang tính & thư mục chữ ký...');
+        const res = await runGAS('apiHardenSpreadsheetSecurity', STATE.token);
+        toast(res.message);
+        await loadSecurityStatus();
+        loadLogs();
+      } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+    }
+
+    async function rotateSecurityKeysUI() {
+      const ok = await uiConfirm(
+        'Thao tác này sẽ nâng phiên bản khóa ký phiên HMAC-SHA256 và đăng xuất tức thì mọi thiết bị khác đang giữ phiên đăng nhập cũ. Bạn vẫn giữ phiên làm việc hiện tại.',
+        'Xoay vòng Khóa Bảo mật Phiên',
+        'Xoay vòng khóa',
+        true
+      );
+      if (!ok) return;
+      try {
+        showLoading('Đang xoay vòng khóa bảo mật toàn hệ thống...');
+        const res = await runGAS('apiRotateSecurityKeys', STATE.token);
+        if (res && res.token) {
+          STATE.token = res.token;
+          safeSetStorage('ktx_ct01_token', res.token);
+        }
+        toast(res.message);
+        await loadSecurityStatus();
+      } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+    }
+
+    // =========================================================================
+    // CỔNG SINH VIÊN
+    // =========================================================================
+    async function loadStudentPortal() {
+      try {
+        showLoading('Đang tải hồ sơ cư trú của bạn...');
+        const res = await runGAS('apiGetStudentPortal', STATE.token);
+        renderStudentPortalData(res);
+      } catch (err) {
+        toast(err.message, 'error');
+      } finally {
+        hideLoading();
+      }
+    }
+
+    function renderStudentPortalData(res) {
+      if (!res || !res.student) return;
+      const s = res.student;
+      STATE.config = res.config || STATE.config;
+
+      document.getElementById('stuProfileCard').innerHTML = `
+        <div class="flex justify-between py-2 border-b border-slate-100"><span class="text-slate-500">MSSV:</span><span class="font-mono font-extrabold text-slate-900">${esc(s.Mssv || '-')}</span></div>
+        <div class="flex justify-between py-2 border-b border-slate-100"><span class="text-slate-500">Họ và tên:</span><span class="font-bold text-slate-900">${esc(s.FullName)}</span></div>
+        <div class="flex justify-between py-2 border-b border-slate-100"><span class="text-slate-500">Ngày sinh / GT:</span><span class="font-medium">${esc(s.Dob)} • ${esc(s.Gender)}</span></div>
+        <div class="flex justify-between py-2 border-b border-slate-100"><span class="text-slate-500">Số ĐDCN:</span><span class="font-mono font-bold text-blue-800">${esc(s.Cccd)}</span></div>
+        <div class="flex justify-between py-2 border-b border-slate-100"><span class="text-slate-500">Phòng KTX:</span><span class="font-extrabold text-blue-700">Phòng ${esc(s.Room || '-')}</span></div>
+        <div class="flex justify-between py-2 border-b border-slate-100"><span class="text-slate-500">Số điện thoại:</span><span class="font-medium">${esc(s.Phone || '-')}</span></div>
+        <div class="flex justify-between py-2 border-b border-slate-100"><span class="text-slate-500">Email OTP:</span><span class="font-medium text-xs break-all text-right max-w-[180px]">${esc(s.Email || 'Chưa cập nhật')}</span></div>
+        <div class="flex justify-between py-2 border-b border-slate-100"><span class="text-slate-500">TT Tạm trú:</span><span class="font-bold text-indigo-700 text-right">${esc(s.TempResStatus || 'Chưa cập nhật')}</span></div>
+        <div class="flex justify-between py-2"><span class="text-slate-500">Hết hạn tạm trú:</span><span class="font-semibold">${esc(s.TempResExpiry || '-')}</span></div>
+      `;
+
+      const canEdit = String(STATE.config.ALLOW_STUDENT_EDIT_CONTACT).toUpperCase() === 'TRUE';
+      document.getElementById('stuContactEditWrap').classList.toggle('hidden', !canEdit);
+      if (canEdit) {
+        document.getElementById('stuEditPhone').value = s.Phone || '';
+        document.getElementById('stuEditEmail').value = s.Email || '';
+      }
+
+      const agrs = res.agreements || [];
+      const agrBox = document.getElementById('stuAgreementBox');
+      if (agrBox) {
+        if (agrs.length === 0) {
+          agrBox.innerHTML = '';
+        } else {
+          STATE.studentAgreements = agrs;
+          agrBox.innerHTML = '<div class="font-extrabold text-slate-900 pt-2 border-t border-slate-200">Bản thỏa thuận thay đổi chủ hộ phòng bạn</div>' +
+            agrs.map(a => {
+              const me = a.Me || {};
+              const hasSigned = Boolean(me.SignedAt || me.SignatureDataUrl);
+              const isDone = a.Status === 'THAY_DOI_THANH_CONG';
+              const stText = isDone ? 'Thay đổi chủ hộ thành công' : (a.Status === 'DA_GUI_DVC' ? 'Đã gửi hồ sơ dịch vụ công' : 'Chờ ký / Chờ Admin duyệt');
+              return `
+                <div class="card-elevated border-violet-200 p-4 space-y-2.5">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="font-bold text-slate-900 text-sm">Phòng ${esc(a.RoomName)} • Mã: ${esc(a.ChangeId)}</div>
+                    <span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${isDone ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">${esc(stText)}</span>
+                  </div>
+                  <div class="text-xs text-slate-600">Chủ hộ cũ: <b>${esc(a.OldHeadName || '-')}</b> → Chủ hộ mới: <b class="text-emerald-700">${esc(a.NewHeadName)}</b></div>
+                  <div class="flex flex-wrap items-center gap-2 pt-1">
+                    ${!isDone ? `<button type="button" onclick="openStudentPortalAgreementSignModal('${a.ChangeId}')" class="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold">${hasSigned ? 'Ký lại Bản thỏa thuận' : 'Ký Bản thỏa thuận ngay'}</button>` : ''}
+                    ${a.AgreementPdfUrl ? `<a href="${esc(a.AgreementPdfUrl)}" target="_blank" class="px-3 py-1.5 bg-purple-600 text-white rounded-xl text-xs font-bold">Xem Bản thỏa thuận PDF</a>` : ''}
+                    <span class="text-xs ${hasSigned ? 'text-emerald-700 font-bold' : 'text-amber-700'}">${hasSigned ? ('Đã ký lúc ' + esc(me.SignedAt)) : 'Bạn chưa ký'}</span>
+                  </div>
+                </div>
+              `;
+            }).join('');
+        }
+      }
+
+      const listEl = document.getElementById('stuRegList');
+      if (!res.registrations || res.registrations.length === 0) {
+        listEl.innerHTML = `<div class="card-elevated p-10 text-center text-slate-500 text-sm">Hiện tại bạn chưa có đợt hồ sơ đăng ký tạm trú nào cần ký xác nhận.</div>`;
+        return;
+      }
+
+      STATE.registrations = res.registrations;
+      listEl.innerHTML = res.registrations.map(r => {
+        const meta = STATUS_META[r.Status] || { label: r.Status, cls: 'bg-slate-100' };
+        const typeBadge = r.RegType === 'CHU_HO_MOI'
+          ? '<span class="px-2.5 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold">Chủ hộ mới</span>'
+          : '<span class="px-2.5 py-0.5 rounded-lg bg-blue-50 text-blue-700 border border-blue-200 text-[11px] font-bold">Thành viên trong hộ</span>';
+        const canSign = ['CHO_KY', 'THU_HOI', 'YEU_CAU_BO_SUNG'].includes(r.Status);
+        const canRecall = r.Status === 'DA_GUI';
+
+        return `
+          <div class="card-elevated p-5 space-y-4">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <div class="font-extrabold text-slate-900 flex flex-wrap items-center gap-2">${esc(r.BatchName)} ${typeBadge}</div>
+                <div class="text-xs text-slate-500 mt-1">Phòng: <b class="text-slate-700">${esc(r.Room || '-')}</b> • Mã hồ sơ: <span class="font-mono">${esc(r.RegId)}</span></div>
+              </div>
+              <span class="px-3 py-1 rounded-full text-xs font-bold ${meta.cls}">${meta.label}</span>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-[11px]">
+              ${renderStepBox(1, 'Khởi tạo hồ sơ', true)}
+              ${renderStepBox(2, 'SV ký & gửi', ['DA_GUI', 'DU_HO_SO'].includes(r.Status))}
+              ${renderStepBox(3, 'Chuyên viên duyệt', r.Status === 'DU_HO_SO')}
+              ${renderStepBox(4, 'Xuất phiếu CT01', Boolean(r.PdfUrl))}
+            </div>
+
+            ${r.Status === 'YEU_CAU_BO_SUNG' ? `
+              <div class="text-xs bg-rose-50 border border-rose-200 text-rose-800 rounded-xl p-3.5">
+                <div class="font-bold mb-0.5">Chuyên viên trả hồ sơ &amp; yêu cầu làm lại:</div>
+                <div>${esc(r.StaffNote || 'Vui lòng kiểm tra lại thông tin và ký gửi lại.')}</div>
+              </div>
+            ` : ''}
+
+            ${r.Status === 'DU_HO_SO' ? `<div class="text-xs bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl p-3 font-medium">Hồ sơ đã được chuyên viên tích duyệt <b>Đủ hồ sơ</b>.</div>` : ''}
+
+            <div class="flex flex-wrap items-center gap-2 pt-1">
+              ${canSign ? `<button type="button" onclick="openSignModal('${r.RegId}')" class="px-4 py-2.5 bg-blue-700 hover:bg-blue-800 text-white rounded-xl text-xs sm:text-sm font-bold shadow-sm">${r.Status === 'YEU_CAU_BO_SUNG' ? 'Ký lại & Gửi lại hồ sơ' : (r.Status === 'THU_HOI' ? 'Ký lại & Gửi hồ sơ' : 'Kiểm tra & Ký gửi hồ sơ')}</button>` : ''}
+              ${canRecall ? `<button type="button" onclick="recallMySubmission('${r.RegId}')" class="px-4 py-2.5 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs sm:text-sm font-bold">Thu hồi để ký lại</button>` : ''}
+              <button type="button" onclick="openCT01Preview('${r.RegId}')" class="px-3.5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs sm:text-sm font-semibold">Xem trước CT01</button>
+              <button type="button" onclick="printOneRegUI('${r.RegId}')" class="px-3.5 py-2.5 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs sm:text-sm font-semibold">In phiếu A4</button>
+              ${r.PdfUrl ? `<a href="${esc(r.PdfUrl)}" target="_blank" class="px-3.5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs sm:text-sm font-bold">Tải PDF cá nhân</a>` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderStepBox(num, title, done) {
+      return `<div class="p-2.5 rounded-xl border ${done ? 'bg-emerald-50 border-emerald-300 text-emerald-800 font-bold' : 'bg-slate-50 border-slate-200 text-slate-400'}"><div class="text-xs font-extrabold mb-0.5">${done ? '✓' : ('0' + num)}</div><div>${title}</div></div>`;
+    }
+
+    async function saveStudentContact() {
+      try {
+        showLoading('Đang lưu thông tin liên hệ...');
+        const res = await runGAS('apiStudentUpdateContact', STATE.token, document.getElementById('stuEditPhone').value.trim(), document.getElementById('stuEditEmail').value.trim());
+        toast(res.message);
+        loadStudentPortal();
+      } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+    }
+
+    async function recallMySubmission(regId) {
+      const ok = await uiConfirm('Bạn muốn thu hồi hồ sơ đã gửi (chưa được duyệt) để chỉnh sửa hoặc ký lại?', 'Thu hồi hồ sơ tạm trú', 'Thu hồi ngay');
+      if (!ok) return;
+      try {
+        showLoading('Đang thu hồi hồ sơ...');
+        const res = await runGAS('apiStudentRecallSubmission', STATE.token, regId);
+        toast(res.message);
+        loadStudentPortal();
+      } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+    }
+
+    // =========================================================================
+    // ENGINE TÁCH NỀN CHỮ KÝ (SINH VIÊN & BAN QUẢN LÝ KTX)
+    // =========================================================================
+    function processSignatureImage(img, threshold, inkMode) {
+      const maxDim = 600;
+      const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+      const w = Math.max(1, Math.round(img.width * scale));
+      const h = Math.max(1, Math.round(img.height * scale));
+      const off = document.createElement('canvas');
+      off.width = w; off.height = h;
+      const ctx = off.getContext('2d');
+      ctx.drawImage(img, 0, 0, w, h);
+      const imgData = ctx.getImageData(0, 0, w, h);
+      const d = imgData.data;
+      const feather = 28;
+
+      for (let i = 0; i < d.length; i += 4) {
+        const r = d[i], g = d[i + 1], b = d[i + 2], a = d[i + 3];
+        if (a < 10) { d[i + 3] = 0; continue; }
+        const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+        if (lum >= threshold) {
+          d[i + 3] = 0;
+        } else {
+          let newAlpha = 255;
+          if (lum > threshold - feather) newAlpha = Math.round(((threshold - lum) / feather) * 255);
+          d[i + 3] = Math.min(a, newAlpha);
+          if (inkMode === 'BLUE') { d[i] = 11; d[i + 1] = 46; d[i + 2] = 138; }
+          else if (inkMode === 'BLACK') { d[i] = 17; d[i + 1] = 24; d[i + 2] = 39; }
+        }
+      }
+      ctx.putImageData(imgData, 0, 0);
+      return trimTransparentCanvas(off);
+    }
+
+    function trimTransparentCanvas(sourceCanvas) {
+      const w = sourceCanvas.width, h = sourceCanvas.height;
+      const data = sourceCanvas.getContext('2d').getImageData(0, 0, w, h).data;
+      let minX = w, minY = h, maxX = -1, maxY = -1;
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          if (data[(y * w + x) * 4 + 3] > 20) {
+            if (x < minX) minX = x; if (x > maxX) maxX = x;
+            if (y < minY) minY = y; if (y > maxY) maxY = y;
+          }
+        }
+      }
+      if (maxX < minX || maxY < minY) return '';
+      const pad = 8;
+      const cw = Math.min(w, maxX - minX + 1 + pad * 2);
+      const ch = Math.min(h, maxY - minY + 1 + pad * 2);
+      const sx = Math.max(0, minX - pad), sy = Math.max(0, minY - pad);
+      const ratio = Math.min(1, 360 / cw, 160 / ch);
+      const out = document.createElement('canvas');
+      out.width = Math.max(1, Math.round(cw * ratio));
+      out.height = Math.max(1, Math.round(ch * ratio));
+      out.getContext('2d').drawImage(sourceCanvas, sx, sy, cw, ch, 0, 0, out.width, out.height);
+      return out.toDataURL('image/png');
+    }
+
+    let isDrawing = false, drawCtx = null;
+    function initDrawCanvas() {
+      const canvas = document.getElementById('drawCanvas');
+      if (!canvas) return;
+      drawCtx = canvas.getContext('2d');
+      function getPos(e) {
+        const rect = canvas.getBoundingClientRect();
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        return { x: (clientX - rect.left) * (canvas.width / rect.width), y: (clientY - rect.top) * (canvas.height / rect.height) };
+      }
+      const start = (e) => {
+        e.preventDefault(); isDrawing = true;
+        const p = getPos(e);
+        drawCtx.beginPath(); drawCtx.moveTo(p.x, p.y);
+        drawCtx.lineCap = 'round'; drawCtx.lineJoin = 'round';
+        drawCtx.strokeStyle = document.getElementById('drawColor').value;
+        drawCtx.lineWidth = parseFloat(document.getElementById('drawWidth').value);
+      };
+      const move = (e) => { if (!isDrawing) return; e.preventDefault(); const p = getPos(e); drawCtx.lineTo(p.x, p.y); drawCtx.stroke(); };
+      const end = () => { if (!isDrawing) return; isDrawing = false; setSignaturePreview(trimTransparentCanvas(canvas)); };
+      canvas.addEventListener('mousedown', start); canvas.addEventListener('mousemove', move); window.addEventListener('mouseup', end);
+      canvas.addEventListener('touchstart', start, { passive: false }); canvas.addEventListener('touchmove', move, { passive: false }); window.addEventListener('touchend', end);
+    }
+
+    function clearDrawCanvas() {
+      const c = document.getElementById('drawCanvas');
+      if (drawCtx && c) drawCtx.clearRect(0, 0, c.width, c.height);
+      setSignaturePreview('');
+    }
+    function switchSigTab(tab) {
+      STATE.activeSigTab = tab;
+      document.getElementById('sigTabDraw').className = tab === 'DRAW'
+        ? 'py-2 rounded-xl text-xs sm:text-sm font-bold bg-blue-700 text-white shadow-sm'
+        : 'py-2 rounded-xl text-xs sm:text-sm font-semibold text-slate-700';
+      document.getElementById('sigTabUpload').className = tab === 'UPLOAD'
+        ? 'py-2 rounded-xl text-xs sm:text-sm font-bold bg-blue-700 text-white shadow-sm'
+        : 'py-2 rounded-xl text-xs sm:text-sm font-semibold text-slate-700';
+      document.getElementById('sigPanelDraw').classList.toggle('hidden', tab !== 'DRAW');
+      document.getElementById('sigPanelUpload').classList.toggle('hidden', tab !== 'UPLOAD');
+    }
+    function handleSignatureFileUpload(e) {
+      const file = e.target.files[0]; if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => { const img = new Image(); img.onload = () => { STATE.uploadedImageObj = img; reprocessUploadedSignature(); }; img.src = ev.target.result; };
+      reader.readAsDataURL(file);
+    }
+    function reprocessUploadedSignature() {
+      const th = parseInt(document.getElementById('bgThreshold').value, 10);
+      document.getElementById('thresholdVal').textContent = th;
+      if (!STATE.uploadedImageObj) return;
+      setSignaturePreview(processSignatureImage(STATE.uploadedImageObj, th, document.getElementById('inkMode').value));
+    }
+    function setSignaturePreview(dataUrl) {
+      STATE.finalSignatureDataUrl = dataUrl || '';
+      const p1 = document.getElementById('sigTransparentPreview'), p2 = document.getElementById('sigFormPreview'), hint = document.getElementById('sigEmptyHint');
+      if (dataUrl) { p1.src = dataUrl; p1.classList.remove('hidden'); p2.src = dataUrl; p2.classList.remove('hidden'); hint.classList.add('hidden'); }
+      else { p1.classList.add('hidden'); p2.classList.add('hidden'); hint.classList.remove('hidden'); }
+    }
+
+    function openSignModal(regId, mode = 'STUDENT') {
+      const reg = STATE.registrations.find(r => r.RegId === regId); if (!reg) return;
+      STATE.activeSignReg = reg;
+      STATE.signModalMode = mode;
+      STATE.uploadedImageObj = null;
+      document.getElementById('sigFileInput').value = '';
+      const isAdminProxy = mode === 'ADMIN_PROXY';
+      document.getElementById('signModalTitle').textContent = isAdminProxy
+        ? ('Admin ký thay / Chèn chữ ký cho SV: ' + reg.FullName)
+        : 'Kiểm tra thông tin & Ký điện tử Người kê khai';
+      document.getElementById('adminAutoApproveWrap').classList.toggle('hidden', !isAdminProxy);
+      document.getElementById('chkAdminAutoApprove').checked = true;
+      document.getElementById('chkConfirmInfo').checked = isAdminProxy;
+      document.getElementById('signConfirmLabel').textContent = isAdminProxy
+        ? 'Xác nhận chèn chữ ký này vào vị trí Người kê khai thay cho sinh viên trên Mẫu CT01 - 2026.'
+        : 'Tôi xác nhận toàn bộ thông tin cá nhân ở trên là chính xác và đồng ý chèn chữ ký điện tử này vào Tờ khai thay đổi thông tin cư trú (Mẫu CT01 - 2026).';
+      document.getElementById('btnSubmitSignModal').textContent = isAdminProxy
+        ? 'Lưu chữ ký thay cho SV'
+        : 'Gửi hồ sơ tạm trú';
+
+      clearDrawCanvas(); switchSigTab('DRAW');
+      document.getElementById('signStudentSummary').innerHTML = `
+        <div><b>MSSV:</b> ${esc(reg.Mssv || '-')} • <b>Phòng:</b> ${esc(reg.Room || '-')}</div>
+        <div><b>Họ và tên:</b> ${esc(reg.FullName)}</div>
+        <div><b>Ngày sinh:</b> ${esc(reg.Dob)} • <b>Giới tính:</b> ${esc(reg.Gender)}</div>
+        <div><b>Số ĐDCN:</b> <span class="font-mono font-bold text-blue-800">${esc(reg.Cccd)}</span> • <b>SĐT:</b> ${esc(reg.Phone)}</div>
+      `;
+      document.getElementById('sigPreviewFullName').textContent = reg.FullName;
+      if (reg.SignatureDataUrl) setSignaturePreview(reg.SignatureDataUrl);
+      openModal('signModal');
+    }
+
+    // =========================================================================
+    // KÝ TRỰC TIẾP TỪ EMAIL (KHÔNG CẦN ĐĂNG NHẬP)
+    // =========================================================================
+    async function initDirectSignMode(regId, sigToken) {
+      document.getElementById('loginView').classList.add('hidden');
+      document.getElementById('appView').classList.add('hidden');
+      document.getElementById('directSignView').classList.remove('hidden');
+      try {
+        showLoading('Đang tải hồ sơ ký trực tiếp bảo mật...');
+        const res = await runGAS('apiGetDirectSignInfo', regId, sigToken);
+        if (!res || !res.ok) {
+          document.getElementById('directSignBody').innerHTML = `<div class="p-6 text-center text-rose-600 font-semibold">${esc(res ? res.message : 'Liên kết không hợp lệ.')}</div>`;
+          return;
+        }
+        STATE.config = res.config || {};
+        document.getElementById('dsUnitTitle').textContent = STATE.config.TEN_DON_VI || 'Ký túc xá Trường Đại học Sư phạm Thành phố Hồ Chí Minh';
+        const r = res.reg;
+        STATE.registrations = [r];
+        STATE.activeSignReg = r;
+        const meta = STATUS_META[r.Status] || { label: r.Status, cls: 'bg-slate-100' };
+        const canSign = ['CHO_KY', 'THU_HOI', 'YEU_CAU_BO_SUNG'].includes(r.Status);
+        const canRecall = r.Status === 'DA_GUI';
+
+        document.getElementById('directSignBody').innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200">
+            <div>
+              <div class="font-extrabold text-base text-slate-900">${esc(r.BatchName)}</div>
+              <div class="text-xs text-slate-500">Mã hồ sơ: ${esc(r.RegId)}</div>
+            </div>
+            <span class="px-3 py-1 rounded-full text-xs font-bold ${meta.cls}">${meta.label}</span>
+          </div>
+          <div class="bg-blue-50/80 border border-blue-200 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm">
+            <div><b>MSSV:</b> ${esc(r.Mssv || '-')}</div>
+            <div><b>Phòng KTX:</b> <span class="font-bold text-blue-800">${esc(r.Room || '-')}</span></div>
+            <div><b>Họ và tên:</b> <b>${esc(r.FullName)}</b></div>
+            <div><b>Ngày sinh:</b> ${esc(r.Dob)} • <b>Giới tính:</b> ${esc(r.Gender)}</div>
+            <div><b>Số ĐDCN:</b> <span class="font-mono font-bold">${esc(r.Cccd)}</span></div>
+            <div><b>SĐT:</b> ${esc(r.Phone || '-')} • <b>Email:</b> ${esc(r.Email || '-')}</div>
+          </div>
+          ${r.StaffNote ? `<div class="text-xs bg-rose-50 border border-rose-200 text-rose-800 rounded-xl p-3"><b>Ghi chú chuyên viên:</b> ${esc(r.StaffNote)}</div>` : ''}
+          ${r.SignatureDataUrl ? `
+            <div class="flex items-center gap-3 bg-slate-50 border rounded-2xl p-3">
+              <img src="${r.SignatureDataUrl}" alt="Chữ ký đã lưu" class="h-14 w-32 object-contain checkerboard rounded-xl border bg-white p-1" />
+              <div class="text-xs text-slate-600"><b>Chữ ký hiện tại trên hệ thống</b><br/>Gửi lúc: ${esc(r.SubmittedAt || r.SignedAt || '-')}</div>
+            </div>
+          ` : ''}
+          <div class="flex flex-wrap gap-2 pt-2">
+            ${canSign ? `<button type="button" onclick="openSignModal('${r.RegId}', 'DIRECT_EMAIL')" class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-bold">Ký tên &amp; Gửi hồ sơ ngay</button>` : ''}
+            ${canRecall ? `<button type="button" onclick="directRecallUI('${r.RegId}', '${esc(sigToken)}')" class="px-4 py-2.5 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-sm font-bold">Thu hồi để ký lại</button>` : ''}
+            <button type="button" onclick="openCT01Preview('${r.RegId}')" class="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-sm font-semibold">Xem trước Mẫu CT01</button>
+            ${r.PdfUrl ? `<a href="${esc(r.PdfUrl)}" target="_blank" class="px-4 py-2.5 bg-blue-600 text-white rounded-xl text-sm font-bold">Tải PDF cá nhân</a>` : ''}
+          </div>
+        `;
+      } catch (err) {
+        document.getElementById('directSignBody').innerHTML = `<div class="p-6 text-center text-rose-600">${esc(err.message)}</div>`;
+      } finally { hideLoading(); }
+    }
+
+    async function directRecallUI(regId, sigToken) {
+      const ok = await uiConfirm('Bạn muốn thu hồi hồ sơ vừa gửi để ký lại?', 'Thu hồi hồ sơ', 'Thu hồi');
+      if (!ok) return;
+      try {
+        showLoading('Đang thu hồi...');
+        const res = await runGAS('apiDirectRecallSubmission', regId, sigToken);
+        toast(res.message);
+        initDirectSignMode(regId, sigToken);
+      } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+    }
+
+    async function batchDeleteSelectedRegsUI() {
+      const ids = Array.from(document.querySelectorAll('.reg-chk:checked')).map(c => c.value);
+      if (ids.length === 0) { toast('Vui lòng tích chọn ít nhất 1 hồ sơ chưa ký để xóa.', 'warn'); return; }
+      const ok = await uiConfirm(`Xác nhận XÓA HÀNG LOẠT ${ids.length} hồ sơ đã chọn? (Hệ thống chỉ xóa các hồ sơ đang ở trạng thái Chưa ký)`, 'Xóa hàng loạt hồ sơ chưa ký', 'Xóa ngay', true);
+      if (!ok) return;
+      try {
+        showLoading('Đang xóa hàng loạt hồ sơ chưa ký...');
+        const res = await runGAS('apiBatchDeleteRegistrations', STATE.token, ids);
+        toast(res.message);
+        loadRegistrations();
+        loadStudents();
+      } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+    }
+
+    async function refreshDataSvSyncStatusUI() {
+      const btn = document.getElementById('btnAutoSyncDataSv');
+      if (!btn || !STATE.token || !STATE.user || !['ADMIN', 'STAFF'].includes(STATE.user.role)) return;
+      try {
+        const res = await runGAS('apiGetDataSvSyncStatus', STATE.token);
+        if (!res || !res.ok) return;
+        btn.dataset.active = res.active ? 'true' : 'false';
+        if (res.active) {
+          btn.className = 'px-3 py-2 bg-emerald-100 hover:bg-emerald-200 text-emerald-800 border border-emerald-300 rounded-xl text-xs font-bold';
+          btn.textContent = 'Tự động 10p: ĐANG BẬT';
+        } else {
+          btn.className = 'px-3 py-2 bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 rounded-xl text-xs font-bold';
+          btn.textContent = 'Tự động 10p: ĐANG TẮT';
+        }
+        btn.title = res.lastSyncAt ? ('Đồng bộ gần nhất: ' + res.lastSyncAt) : 'Tự động đồng bộ Data SV mỗi 10 phút';
+      } catch (e) {}
+    }
+
+    async function toggleAutoSyncDataSvUI() {
+      const btn = document.getElementById('btnAutoSyncDataSv');
+      if (!btn) return;
+      const isActive = btn.dataset.active === 'true';
+      const targetEnable = !isActive;
+      if (!targetEnable) {
+        const ok = await uiConfirm('Bạn muốn TẮT tự động đồng bộ Data SV mỗi 10 phút?', 'Tắt đồng bộ tự động', 'Tắt đồng bộ');
+        if (!ok) return;
+      }
+      try {
+        showLoading(targetEnable ? 'Đang bật tự động đồng bộ mỗi 10 phút...' : 'Đang tắt tự động đồng bộ...');
+        const res = await runGAS('apiToggleDataSvAutoSync', STATE.token, targetEnable);
+        toast(res.message);
+        await refreshDataSvSyncStatusUI();
+        if (targetEnable) loadStudents();
+      } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+    }
+
+    async function syncFromDataSvUI() {
+      try {
+        showLoading('Đang đồng bộ dữ liệu sinh viên từ sheet Data SV...');
+        const res = await runGAS('apiSyncFromDataSV', STATE.token);
+        toast(res.message);
+        loadStudents();
+      } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+    }
+
+    async function submitStudentSignature() {
+      if (!STATE.activeSignReg) return;
+      if (!STATE.finalSignatureDataUrl) { toast('Vui lòng ký trực tiếp hoặc tải ảnh chữ ký trước khi lưu.', 'warn'); return; }
+      if (!document.getElementById('chkConfirmInfo').checked) { toast('Vui lòng tích vào ô xác nhận thông tin.', 'warn'); return; }
+      const isAdminProxy = STATE.signModalMode === 'ADMIN_PROXY';
+      try {
+        showLoading(isAdminProxy ? 'Đang lưu chữ ký thay cho sinh viên...' : 'Đang lưu chữ ký tách nền & gửi hồ sơ...');
+        if (STATE.signModalMode === 'AGREEMENT_SIGN') {
+          const p = STATE.activeDirectAgreementParams || window.__DIRECT_SIGN__ || {};
+          const res = await runGAS('apiSubmitAgreementSignature', p.changeId, p.cccd || '', p.sigToken, STATE.finalSignatureDataUrl, p.idx || '');
+          toast(res.message); closeModal('signModal'); initAgreementSignMode(p.changeId, p.cccd || '', p.sigToken, p.idx || '');
+        } else if (STATE.signModalMode === 'STUDENT_PORTAL_AGREEMENT') {
+          const res = await runGAS('apiStudentSignAgreement', STATE.token, STATE.activeAgreementChangeId, STATE.finalSignatureDataUrl);
+          toast(res.message); closeModal('signModal'); loadStudentPortal();
+        } else if (STATE.signModalMode === 'ADMIN_PROXY_AGREEMENT') {
+          const res = await runGAS('apiAdminSignAgreementForMember', STATE.token, STATE.activeAgreementChangeId, STATE.activeAgreementMemberCccd, STATE.finalSignatureDataUrl);
+          toast(res.message); closeModal('signModal'); loadHeadChanges();
+        } else if (STATE.signModalMode === 'DIRECT_EMAIL') {
+          const ds = window.__DIRECT_SIGN__;
+          const res = await runGAS('apiDirectSubmitSignature', ds.regId, ds.sigToken, STATE.finalSignatureDataUrl);
+          toast(res.message); closeModal('signModal'); initDirectSignMode(ds.regId, ds.sigToken);
+        } else if (isAdminProxy) {
+          const autoApprove = document.getElementById('chkAdminAutoApprove').checked;
+          const res = await runGAS('apiAdminSignForStudent', STATE.token, STATE.activeSignReg.RegId, STATE.finalSignatureDataUrl, autoApprove);
+          toast(res.message); closeModal('signModal'); loadRegistrations();
+        } else {
+          const res = await runGAS('apiStudentSubmitSignature', STATE.token, STATE.activeSignReg.RegId, STATE.finalSignatureDataUrl);
+          toast(res.message); closeModal('signModal'); loadStudentPortal();
+        }
+      } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+    }
+
+    function handleBqlSignatureUpload(e) {
+      const file = e.target.files[0]; if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => { const img = new Image(); img.onload = () => { STATE.bqlUploadedImgObj = img; STATE.clearBqlSigFlag = false; reprocessBqlSignature(); }; img.src = ev.target.result; };
+      reader.readAsDataURL(file);
+    }
+    function reprocessBqlSignature() {
+      const th = parseInt(document.getElementById('bqlBgThreshold').value, 10);
+      document.getElementById('bqlThresholdVal').textContent = th;
+      if (!STATE.bqlUploadedImgObj) return;
+      const dataUrl = processSignatureImage(STATE.bqlUploadedImgObj, th, document.getElementById('bqlInkMode').value);
+      STATE.pendingBqlSigBase64 = dataUrl;
+      renderBqlSigPreview(dataUrl);
+    }
+    function clearBqlSignature() {
+      STATE.bqlUploadedImgObj = null; STATE.pendingBqlSigBase64 = ''; STATE.clearBqlSigFlag = true;
+      document.getElementById('bqlSigFileInput').value = '';
+      renderBqlSigPreview('');
+    }
+    function renderBqlSigPreview(dataUrl) {
+      const img = document.getElementById('bqlSigPreviewImg'), hint = document.getElementById('bqlSigEmptyHint');
+      if (dataUrl) { img.src = dataUrl; img.classList.remove('hidden'); hint.classList.add('hidden'); }
+      else { img.classList.add('hidden'); hint.classList.remove('hidden'); }
+      updateBqlPreviewText();
+    }
+    function updateBqlPreviewText() {
+      const name = document.getElementById('cfgBqlHoTen').value.trim();
+      const cccd = document.getElementById('cfgBqlSoDdcn').value.trim();
+      const ykien = document.getElementById('cfgBqlYKien').value.trim();
+      document.getElementById('bqlPreviewYKien').textContent = ykien;
+      document.getElementById('bqlPreviewInfo').innerHTML = `<div>(7) Họ và tên: <b>${esc(name || '.................')}</b></div><div>(7) Số ĐDCN: ${esc(cccd || '..................')}</div>`;
+    }
+
+    // =========================================================================
+    // KIỂM TRA & TÍCH ĐỦ HỒ SƠ
+    // =========================================================================
+    async function loadRegistrations() {
+      try {
+        showLoading('Đang tải danh sách hồ sơ...');
+        const res = await runGAS('apiGetRegistrations', STATE.token, {
+          batchId: document.getElementById('filterRegBatch').value,
+          status: document.getElementById('filterRegStatus').value,
+          room: document.getElementById('filterRegRoom').value
+        });
+        STATE.registrations = res.registrations || [];
+        renderReviewStats();
+        renderRegistrationsTable();
+      } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+    }
+
+    function isRegUnsignedClient(r) {
+      if (!r) return false;
+      if (r.Status === 'DU_HO_SO') return false;
+      if (r.Status === 'DA_GUI' && r.HasSignature) return false;
+      return ['CHO_KY', 'THU_HOI', 'YEU_CAU_BO_SUNG'].includes(r.Status) || !r.HasSignature;
+    }
+
+    function renderReviewStats() {
+      const l = STATE.registrations;
+      const curSt = document.getElementById('filterRegStatus')?.value || 'ALL';
+      const cards = [
+        { label: 'Tổng hồ sơ', val: l.length, st: 'ALL', accent: 'text-slate-900', bar: 'bg-slate-800' },
+        { label: 'SV Chưa ký (Bấm lọc)', val: l.filter(r => isRegUnsignedClient(r)).length, st: 'CHUA_KY', accent: 'text-amber-700', bar: 'bg-amber-500' },
+        { label: 'Đã gửi • Chờ duyệt', val: l.filter(r => r.Status === 'DA_GUI').length, st: 'DA_GUI', accent: 'text-blue-700', bar: 'bg-blue-600' },
+        { label: 'Đã tích Đủ hồ sơ', val: l.filter(r => r.Status === 'DU_HO_SO').length, st: 'DU_HO_SO', accent: 'text-emerald-700', bar: 'bg-emerald-500' },
+        { label: 'Trả lại / Làm lại', val: l.filter(r => r.Status === 'YEU_CAU_BO_SUNG').length, st: 'YEU_CAU_BO_SUNG', accent: 'text-rose-700', bar: 'bg-rose-500' }
+      ];
+      document.getElementById('reviewStats').innerHTML = cards.map(s => `
+        <button type="button" onclick="setReviewStatusFilter('${s.st}')" class="card-elevated p-4 relative overflow-hidden text-left hover:border-blue-400 transition ${curSt === s.st ? 'ring-2 ring-blue-600' : ''}">
+          <div class="w-1 h-full absolute left-0 top-0 ${s.bar}"></div>
+          <div class="text-xs font-semibold text-slate-500">${s.label}</div>
+          <div class="text-2xl font-extrabold mt-1 ${s.accent}">${s.val}</div>
+        </button>
+      `).join('');
+    }
+
+    function setReviewStatusFilter(statusVal) {
+      const sel = document.getElementById('filterRegStatus');
+      if (!sel) return;
+      sel.value = statusVal;
+      loadRegistrations();
+    }
+
+    function quickFilterUnsignedRegs() {
+      setReviewStatusFilter('CHUA_KY');
+    }
+
+    function quickFilterGraduatingUnsignedRegs() {
+      const prefix = getGraduatingPrefix();
+      const sel = document.getElementById('filterRegStatus');
+      const search = document.getElementById('filterRegSearch');
+      if (sel) sel.value = 'CHUA_KY';
+      if (search) search.value = prefix;
+      loadRegistrations().then(() => {
+        toast('Đã lọc các sinh viên chưa ký có mã khóa "' + prefix + '" để bạn dễ xóa lẻ hoặc xóa hàng loạt.');
+      });
+    }
+
+    function resetReviewFilters() {
+      document.getElementById('filterRegBatch').value = 'ALL';
+      document.getElementById('filterRegRoom').value = 'ALL';
+      document.getElementById('filterRegStatus').value = 'ALL';
+      document.getElementById('filterRegSearch').value = '';
+      loadRegistrations();
+    }
+
+    function getFilteredRegistrationsForTable() {
+      const q = document.getElementById('filterRegSearch').value.trim().toLowerCase();
+      return STATE.registrations.filter(r =>
+        !q || r.FullName.toLowerCase().includes(q) || (r.Mssv || '').toLowerCase().includes(q) || r.Cccd.includes(q) || (r.Room || '').toLowerCase().includes(q)
+      );
+    }
+
+    function buildRegistrationsWorkbookAndDownload(rowsList, filePrefix) {
+      if (!rowsList || rowsList.length === 0) {
+        toast('Không có hồ sơ nào trong danh sách để xuất Excel.', 'warn');
+        return;
+      }
+      const statusTextMap = {
+        CHO_KY: 'Chờ sinh viên ký',
+        THU_HOI: 'SV đã thu hồi (chưa gửi lại)',
+        YEU_CAU_BO_SUNG: 'Trả hồ sơ - Chờ làm lại',
+        DA_GUI: 'Đã ký & gửi - Chờ duyệt',
+        DU_HO_SO: 'Đủ hồ sơ'
+      };
+      const data = rowsList.map((r, idx) => ({
+        'STT': idx + 1,
+        'Mã hồ sơ': r.RegId || '',
+        'Đợt hồ sơ': r.BatchName || r.BatchId || '',
+        'MSSV': r.Mssv || '',
+        'Họ và tên': r.FullName || '',
+        'Ngày sinh': r.Dob || '',
+        'Giới tính': r.Gender || '',
+        'Số định danh cá nhân': r.Cccd || '',
+        'Phòng KTX': r.Room || '',
+        'Số điện thoại': r.Phone || '',
+        'Email': r.Email || '',
+        'Diện đăng ký': r.RegType === 'CHU_HO_MOI' ? 'Chủ hộ mới' : 'Thành viên trong hộ',
+        'Chủ hộ phòng': r.HeadName || '',
+        'Trạng thái ký': statusTextMap[r.Status] || r.Status || '',
+        'Ghi chú': r.StaffNote || ''
+      }));
+      const ws = XLSX.utils.json_to_sheet(data);
+      ws['!cols'] = [
+        { wch: 6 }, { wch: 18 }, { wch: 30 }, { wch: 15 }, { wch: 24 },
+        { wch: 12 }, { wch: 9 }, { wch: 16 }, { wch: 10 }, { wch: 13 },
+        { wch: 28 }, { wch: 18 }, { wch: 22 }, { wch: 22 }, { wch: 25 }
+      ];
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'DanhSachHoSo');
+      const dStr = new Date().toISOString().slice(0, 10);
+      XLSX.writeFile(wb, `${filePrefix}_${dStr}.xlsx`);
+      toast(`Đã xuất file Excel (${rowsList.length} hồ sơ) thành công!`);
+    }
+
+    function exportFilteredRegistrationsExcel() {
+      const list = getFilteredRegistrationsForTable();
+      const st = document.getElementById('filterRegStatus').value;
+      const prefix = st === 'CHUA_KY' || st === 'CHO_KY'
+        ? 'DS_HoSo_SinhVien_ChuaKy_KTX'
+        : 'DS_HoSo_TamTru_TheoBoLoc_KTX';
+      buildRegistrationsWorkbookAndDownload(list, prefix);
+    }
+
+    async function exportUnsignedRegistrationsExcel() {
+      const batchId = document.getElementById('filterRegBatch').value;
+      const room = document.getElementById('filterRegRoom').value;
+      const q = document.getElementById('filterRegSearch').value.trim().toLowerCase();
+      try {
+        showLoading('Đang trích xuất danh sách hồ sơ sinh viên chưa ký...');
+        const res = await runGAS('apiGetRegistrations', STATE.token, { batchId, status: 'CHUA_KY', room });
+        const raw = res.registrations || [];
+        const filtered = raw.filter(r =>
+          !q || r.FullName.toLowerCase().includes(q) || (r.Mssv || '').toLowerCase().includes(q) || r.Cccd.includes(q) || (r.Room || '').toLowerCase().includes(q)
+        );
+        buildRegistrationsWorkbookAndDownload(filtered, 'DS_HoSo_SinhVien_ChuaKy_KTX');
+      } catch (err) {
+        toast(err.message, 'error');
+      } finally {
+        hideLoading();
+      }
+    }
+
+    async function exportBatchUnsignedExcel(batchId, batchName) {
+      try {
+        showLoading('Đang xuất danh sách SV chưa ký của đợt...');
+        const res = await runGAS('apiGetRegistrations', STATE.token, { batchId, status: 'CHUA_KY', room: 'ALL' });
+        const list = res.registrations || [];
+        if (list.length === 0) {
+          toast('Tất cả sinh viên trong đợt "' + batchName + '" đều đã ký hồ sơ!', 'success');
+          return;
+        }
+        const slug = String(batchId || 'Dot').replace(/[^a-zA-Z0-9_-]/g, '');
+        buildRegistrationsWorkbookAndDownload(list, 'DS_ChuaKy_' + slug);
+      } catch (err) {
+        toast(err.message, 'error');
+      } finally {
+        hideLoading();
+      }
+    }
+
+    function renderRegistrationsTable() {
+      const filtered = getFilteredRegistrationsForTable();
+      const cntBadge = document.getElementById('regFilteredCountBadge');
+      if (cntBadge) cntBadge.textContent = `Hiển thị ${filtered.length} / ${STATE.registrations.length} hồ sơ`;
+      const expLbl = document.getElementById('btnExportFilteredRegsLabel');
+      if (expLbl) expLbl.textContent = `Xuất Excel theo bộ lọc (${filtered.length})`;
+
+      const tbody = document.getElementById('regTableBody');
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" class="p-10 text-center text-slate-400">Không có hồ sơ nào khớp bộ lọc.</td></tr>`;
+        return;
+      }
+      const isAdmin = STATE.user && STATE.user.role === 'ADMIN';
+      const isStaff = STATE.user && STATE.user.role === 'STAFF';
+
+      tbody.innerHTML = filtered.map(r => {
+        const meta = STATUS_META[r.Status] || { label: r.Status, cls: 'bg-slate-100' };
+        const typeText = r.RegType === 'CHU_HO_MOI' ? 'Chủ hộ mới' : 'Thành viên hộ';
+        const unsigned = isRegUnsignedClient(r);
+        const canDeleteSingle = isAdmin || (isStaff && unsigned);
+        return `
+          <tr class="hover:bg-slate-50/80 transition">
+            <td class="p-3"><input type="checkbox" class="reg-chk" value="${r.RegId}" /></td>
+            <td class="p-3">
+              <div class="font-bold text-slate-900">${esc(r.FullName)}</div>
+              <div class="text-xs font-mono text-slate-500">${esc(r.Mssv || '-')} • <span class="text-blue-800 font-semibold">${esc(r.Cccd)}</span></div>
+            </td>
+            <td class="p-3 text-xs">
+              <div class="font-extrabold text-slate-800">Phòng ${esc(r.Room || '-')}</div>
+              <div class="text-slate-500">${typeText}</div>
+            </td>
+            <td class="p-3 text-xs text-slate-600 max-w-[180px] truncate">${esc(r.BatchName)}</td>
+            <td class="p-3 text-center">
+              ${r.SignatureDataUrl
+                ? `<img src="${r.SignatureDataUrl}" alt="Chữ ký SV" class="h-10 w-24 mx-auto object-contain checkerboard rounded-lg border" />`
+                : (r.HasSignature ? `<span class="text-xs text-emerald-700 font-bold">Đã ký trên Drive</span>` : `<span class="text-xs text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md font-semibold">Chưa ký</span>`)}
+            </td>
+            <td class="p-3">
+              <span class="inline-block px-2.5 py-0.5 rounded-full text-xs font-bold ${meta.cls}">${meta.label}</span>
+              ${r.StaffNote ? `<div class="text-[11px] text-rose-700 mt-1 max-w-[200px] truncate" title="${esc(r.StaffNote)}">Ghi chú: ${esc(r.StaffNote)}</div>` : ''}
+            </td>
+            <td class="p-3 text-right space-x-1 whitespace-nowrap">
+              <button type="button" onclick="openCT01Preview('${r.RegId}')" class="px-2.5 py-1.5 text-xs bg-slate-100 hover:bg-slate-200 rounded-lg font-bold">Xem CT01</button>
+              <button type="button" onclick="printOneRegUI('${r.RegId}')" class="px-2.5 py-1.5 text-xs bg-slate-800 hover:bg-slate-900 text-white rounded-lg font-bold">In</button>
+              ${isAdmin ? `<button type="button" onclick="openSignModal('${r.RegId}', 'ADMIN_PROXY')" class="px-2.5 py-1.5 text-xs bg-purple-100 hover:bg-purple-200 text-purple-800 rounded-lg font-bold">${r.HasSignature ? 'Đổi chữ ký' : 'Ký thay'}</button>` : ''}
+              ${canDeleteSingle ? `<button type="button" onclick="deleteOneRegUI('${r.RegId}', '${esc(r.FullName)}')" title="Xóa lẻ hồ sơ này khỏi đợt (VD: SV ra trường không ký)" class="px-2.5 py-1.5 text-xs bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200/80 rounded-lg font-bold">Xóa</button>` : ''}
+              ${['CHO_KY', 'THU_HOI', 'YEU_CAU_BO_SUNG'].includes(r.Status) ? `<button type="button" onclick="sendReminderOneUI('${r.RegId}', '${esc(r.Email)}')" class="px-2.5 py-1.5 text-xs bg-indigo-100 hover:bg-indigo-200 text-indigo-800 rounded-lg font-bold">Nhắc ký</button>` : ''}
+              ${r.HasSignature && r.Status !== 'DU_HO_SO' ? `<button type="button" onclick="verifyOneReg('${r.RegId}', 'DU_HO_SO')" class="px-2.5 py-1.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold">Tích đủ</button>` : ''}
+              ${r.Status !== 'CHO_KY' ? `<button type="button" onclick="openReturnModal('${r.RegId}')" class="px-2.5 py-1.5 text-xs bg-amber-100 hover:bg-amber-200 text-amber-900 rounded-lg font-bold">Trả lại</button>` : ''}
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function toggleAllRegCheckboxes(checked) { document.querySelectorAll('.reg-chk').forEach(c => c.checked = checked); }
+    async function verifyOneReg(regId, decision) {
+      try {
+        showLoading('Đang duyệt hồ sơ...');
+        const res = await runGAS('apiVerifyRegistration', STATE.token, { regId, decision, staffNote: '' });
+        toast(res.message); loadRegistrations();
+      } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+    }
+    function openReturnModal(regId) {
+      const r = STATE.registrations.find(x => x.RegId === regId); if (!r) return;
+      document.getElementById('returnRegId').value = regId;
+      document.getElementById('returnStudentInfo').innerHTML = `<b>Sinh viên:</b> ${esc(r.FullName)} (${esc(r.Mssv || r.Cccd)}) — <b>Phòng:</b> ${esc(r.Room || '-')}`;
+      document.getElementById('returnReasonInput').value = r.StaffNote || '';
+      openModal('returnModal');
+    }
+    function setReturnPreset(text) { document.getElementById('returnReasonInput').value = text; }
+    async function submitReturnRegistration() {
+      const regId = document.getElementById('returnRegId').value;
+      const staffNote = document.getElementById('returnReasonInput').value.trim();
+      if (!staffNote) { toast('Vui lòng nhập ghi chú hướng dẫn làm lại.', 'warn'); return; }
+      try {
+        showLoading('Đang trả hồ sơ...');
+        const res = await runGAS('apiVerifyRegistration', STATE.token, { regId, decision: 'YEU_CAU_BO_SUNG', staffNote });
+        toast(res.message); closeModal('returnModal'); loadRegistrations();
+      } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+    }
+
+    async function sendReminderOneUI(regId, email) {
+      if (!email) { toast('Sinh viên này chưa có địa chỉ Email trong hồ sơ.', 'warn'); return; }
+      const note = await uiPrompt('Nhập lời nhắn thêm gửi kèm email nhắc ký (có thể để trống):', '', 'Gửi Email nhắc ký tới ' + email, 'Lời nhắn tùy chọn...');
+      if (note === null) return;
+      try {
+        showLoading('Đang gửi email nhắc ký tới ' + email + '...');
+        const res = await runGAS('apiSendReminderEmails', STATE.token, [regId], note);
+        toast(res.message);
+      } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+    }
+
+    async function sendReminderSelectedUI() {
+      const ids = Array.from(document.querySelectorAll('.reg-chk:checked')).map(c => c.value);
+      if (ids.length === 0) { toast('Vui lòng tích chọn ít nhất 1 hồ sơ.', 'warn'); return; }
+      const note = await uiPrompt(`Gửi email nhắc ký cho ${ids.length} hồ sơ đã chọn. Nhập lời nhắn thêm (nếu có):`, '', 'Gửi Email nhắc ký hàng loạt', 'Lời nhắn tùy chọn...');
+      if (note === null) return;
+      try {
+        showLoading('Đang gửi email nhắc ký hàng loạt...');
+        const res = await runGAS('apiSendReminderEmails', STATE.token, ids, note);
+        toast(res.message);
+      } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+    }
+
+    async function sendBatchReminderUI(batchId, batchName) {
+      const note = await uiPrompt(`Gửi email nhắc ký cho TẤT CẢ sinh viên chưa ký trong "${batchName}". Nhập lời nhắn thêm (nếu có):`, '', 'Nhắc ký cả đợt hồ sơ', 'Lời nhắn tùy chọn...');
+      if (note === null) return;
+      try {
+        showLoading('Đang gửi email nhắc ký cả đợt...');
+        const res = await runGAS('apiSendBatchReminderEmails', STATE.token, batchId, note);
+        toast(res.message);
+      } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+    }
+
+    async function deleteOneRegUI(regId, fullName) {
+      const ok = await uiConfirm('Xác nhận XÓA hồ sơ của sinh viên "' + fullName + '"? Sau khi xóa bạn có thể tạo lại hồ sơ mới cho sinh viên này.', 'Xóa hồ sơ tạm trú', 'Xóa hồ sơ', true);
+      if (!ok) return;
+      try {
+        showLoading('Đang xóa hồ sơ...');
+        const res = await runGAS('apiDeleteRegistration', STATE.token, regId);
+        toast(res.message);
+        loadBatches();
+        loadRegistrations();
+      } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+    }
+
+    async function batchVerifySelected(decision) {
+      const ids = Array.from(document.querySelectorAll('.reg-chk:checked')).map(c => c.value);
+      if (ids.length === 0) { toast('Vui lòng tích chọn ít nhất 1 hồ sơ.', 'warn'); return; }
+      const ok = await uiConfirm(`Xác nhận tích ĐỦ HỒ SƠ cho ${ids.length} hồ sơ đã chọn?`, 'Duyệt hàng loạt', 'Tích ĐỦ HỒ SƠ');
+      if (!ok) return;
+      try {
+        showLoading('Đang tích đủ hồ sơ hàng loạt...');
+        const res = await runGAS('apiBatchVerifyRegistrations', STATE.token, ids, decision, '');
+        toast(res.message); loadRegistrations();
+      } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+    }
+
+    // =========================================================================
+    // XEM TRƯỚC & IN TRỰC TIẾP MẪU CT01 (2026)
+    // =========================================================================
+    function renderCccdBoxesHtml(cccdStr) {
+      const clean = String(cccdStr || '').replace(/[^0-9]/g, '');
+      let html = '<span class="cccd-grid">';
+      for (let i = 0; i < 12; i++) html += `<span class="cccd-cell">${clean[i] || '&nbsp;'}</span>`;
+      return html + '</span>';
+    }
+
+    function buildCT01DocumentHtml(r, sigUrl, isPrintMode) {
+      const today = new Date();
+      const dateText = `${esc(STATE.config.DIA_DANH || 'TP. Hồ Chí Minh')}, ngày ${String(today.getDate()).padStart(2, '0')} tháng ${String(today.getMonth() + 1).padStart(2, '0')} năm ${today.getFullYear()}`;
+      const isMember = r.RegType !== 'CHU_HO_MOI';
+      const headName = isMember ? (r.HeadName || '') : '';
+      const headRel = isMember ? (r.HeadRelation || 'Bạn') : '';
+      const headCccd = isMember ? (r.HeadCccd || '') : '';
+      const noiDungTpl = STATE.config.NOI_DUNG_DE_NGHI || 'Đăng ký tạm trú tại phòng {{PHONG}} Ký túc xá Trường Đại học Sư Phạm Thành phố Hồ Chí Minh, Số 351A Lạc Long Quân, Khu phố 1, Phường Hòa Bình, TP. Hồ Chí Minh';
+      const noiDung = noiDungTpl.replace(/\{\{PHONG\}\}/g, r.Room || '      ');
+
+      return `
+        <div class="${isPrintMode ? 'ct01-print-page' : ''}">
+          <div style="text-align:center;">
+            <div style="font-size:11.5pt;">Mẫu CT01 ban hành kèm theo Thông tư số 116/2026/TT-BCA</div>
+            <div style="font-size:11.5pt;">ngày 29 tháng 6 năm 2026 của Bộ trưởng Bộ Công an</div>
+            <div style="height:12px;"></div>
+            <div style="font-weight:bold;font-size:13pt;">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
+            <div style="font-weight:bold;font-size:14pt;text-decoration:underline;text-underline-offset:3px;">Độc lập – Tự do – Hạnh phúc</div>
+            <div style="height:12px;"></div>
+            <div style="font-weight:bold;font-size:16pt;">TỜ KHAI THAY ĐỔI THÔNG TIN CƯ TRÚ</div>
+            <div style="margin-top:10px;font-size:13pt;">Kính gửi<sup>(1)</sup>: <b>${esc(STATE.config.CO_QUAN_CONG_AN || 'Công An Phường Hòa Bình – Thành phố Hồ Chí Minh')}</b></div>
+          </div>
+          <div style="margin-top:14px;line-height:1.5;font-size:13pt;">
+            <div style="margin-top:4px;">1. Họ, chữ đệm và tên khai sinh: <b>${esc(r.FullName || '')}</b></div>
+            <div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:36px;"><span>2. Ngày, tháng, năm sinh: <b>${esc(r.Dob || '')}</b></span><span>3. Giới tính: <b>${esc(r.Gender || '')}</b></span></div>
+            <div style="margin-top:5px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;"><span>4. Số định danh cá nhân:</span> ${renderCccdBoxesHtml(r.Cccd)}</div>
+            <div style="margin-top:5px;display:flex;flex-wrap:wrap;gap:120px;"><span>5. Số điện thoại liên hệ:</span><span>6. Email:</span></div>
+            <div style="margin-top:4px;display:flex;flex-wrap:nowrap;justify-content:space-between;gap:12px;white-space:nowrap;"><span>7. Họ, chữ đệm và tên chủ hộ<sup>(2)</sup>: <b>${esc(headName)}</b></span><span>8. Mối quan hệ với chủ hộ: <b>${esc(headRel)}</b></span></div>
+            <div style="margin-top:5px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;"><span>9. Số định danh cá nhân của chủ hộ:</span> ${renderCccdBoxesHtml(headCccd)}</div>
+            <div style="margin-top:5px;">10. Nội dung đề nghị<sup>(3)</sup>: <b>${esc(noiDung)}</b></div>
+            <div style="margin-top:4px;">11. Những thành viên trong hộ gia đình cùng thay đổi:</div>
+            <table style="width:100%;border-collapse:collapse;margin-top:4px;font-size:10.5pt;text-align:center;">
+              <thead>
+                <tr>
+                  <th style="border:1px solid #000;padding:4px;width:32px;">TT</th>
+                  <th style="border:1px solid #000;padding:4px;">Họ, chữ đệm và tên</th>
+                  <th style="border:1px solid #000;padding:4px;">Ngày, tháng, năm sinh</th>
+                  <th style="border:1px solid #000;padding:4px;">Giới tính</th>
+                  <th style="border:1px solid #000;padding:4px;">Số định danh cá nhân</th>
+                  <th style="border:1px solid #000;padding:4px;">Mối quan hệ với chủ hộ</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${[1,2,3,4,5].map(n => `<tr><td style="border:1px solid #000;padding:3px;">${n}</td><td style="border:1px solid #000;"></td><td style="border:1px solid #000;"></td><td style="border:1px solid #000;"></td><td style="border:1px solid #000;"></td><td style="border:1px solid #000;"></td></tr>`).join('')}
+              </tbody>
+            </table>
+          </div>
+
+          <table style="width:100%;margin-top:16px;text-align:center;border-collapse:collapse;">
+            <tr style="vertical-align:top;">
+              <td style="width:26%;padding:0 3px;">
+                <div style="font-style:italic;font-size:8.5pt;white-space:nowrap;">..., ngày ... tháng ... năm ...</div>
+                <div style="font-weight:bold;font-size:9.5pt;">Ý KIẾN CỦA CHỦ HỘ</div>
+              </td>
+              <td style="width:26%;padding:0 3px;">
+                <div style="font-style:italic;font-size:8.5pt;white-space:nowrap;">..., ngày ... tháng ... năm ...</div>
+                <div style="font-weight:bold;font-size:9pt;">Ý KIẾN CỦA CHỦ SỞ HỮU CHỖ Ở HỢP PHÁP<sup>(5)</sup></div>
+              </td>
+              <td style="width:21%;padding:0 3px;">
+                <div style="font-style:italic;font-size:8.5pt;white-space:nowrap;">..., ngày ... tháng ... năm ...</div>
+                <div style="font-weight:bold;font-size:9pt;">Ý KIẾN CỦA CHA HOẶC MẸ HOẶC NGƯỜI GIÁM HỘ<sup>(6)</sup></div>
+              </td>
+              <td style="width:27%;padding:0 3px;">
+                <div style="font-style:italic;font-size:9pt;white-space:nowrap;">${dateText}</div>
+                <div style="font-weight:bold;font-size:9.5pt;">NGƯỜI KÊ KHAI<sup>(7)</sup></div>
+              </td>
+            </tr>
+            <tr>
+              <td style="height:60px;"></td>
+              <td style="height:60px;"></td>
+              <td></td>
+              <td style="height:60px;vertical-align:middle;">
+                ${sigUrl ? `<img src="${sigUrl}" alt="Chữ ký người kê khai" style="max-height:54px;max-width:130px;display:block;margin:0 auto;object-fit:contain;" />` : (isPrintMode ? '' : `<span class="text-[10px] text-slate-400 italic">(Chưa có chữ ký SV)</span>`)}
+              </td>
+            </tr>
+            <tr style="vertical-align:top;">
+              <td></td>
+              <td></td>
+              <td></td>
+              <td style="font-weight:bold;font-size:13pt;white-space:nowrap;padding:0 3px;">${esc(r.FullName || '')}</td>
+            </tr>
+          </table>
+        </div>
+      `;
+    }
+
+    async function printRegistrationsListDirect(regsList) {
+      if (!regsList || regsList.length === 0) {
+        toast('Không có hồ sơ nào để in.', 'warn');
+        return;
+      }
+      showLoading('Đang chuẩn bị bản in CT01 (' + regsList.length + ' phiếu)...');
+      try {
+        const sigUrls = await Promise.all(regsList.map(async (r) => {
+          if (r.SignatureDataUrl) return r.SignatureDataUrl;
+          if (r.HasSignature) {
+            try {
+              const sRes = await runGAS('apiGetSignatureImage', STATE.token, r.RegId);
+              if (sRes && sRes.ok) return sRes.dataUrl;
+            } catch (e) {}
+          }
+          return '';
+        }));
+
+        const pagesHtml = regsList.map((r, i) => buildCT01DocumentHtml(r, sigUrls[i], true)).join('');
+        hideLoading();
+
+        const win = window.open('', '_blank', 'width=900,height=750');
+        if (win) {
+          win.document.open();
+          win.document.write(`<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <title>In Phiếu Đăng Ký Tạm Trú CT01 (${regsList.length} phiếu)</title>
+  <style>
+    @page { size: A4 portrait; margin: 18mm 15mm 15mm 30mm; }
+    body { font-family: 'Times New Roman', Times, serif; color: #000; background: #e2e8f0; margin: 0; padding: 16px; font-size: 12pt; line-height: 1.32; }
+    .no-print { background: #0f172a; color: #fff; padding: 10px 16px; border-radius: 10px; margin: 0 auto 16px auto; max-width: 210mm; display: flex; align-items: center; justify-content: space-between; font-family: 'Segoe UI', Arial, sans-serif; font-size: 13px; }
+    .no-print button { padding: 7px 14px; border: none; border-radius: 8px; font-weight: 700; cursor: pointer; margin-left: 8px; }
+    .ct01-print-page { background: #fff; width: 210mm; min-height: 274mm; margin: 0 auto 16px auto; padding: 18mm 15mm 15mm 30mm; box-sizing: border-box; box-shadow: 0 2px 10px rgba(0,0,0,0.15); page-break-after: always; break-after: page; }
+    .ct01-print-page:last-child { page-break-after: auto; break-after: auto; }
+    .cccd-grid { display: inline-flex; border: 1px solid #000; vertical-align: middle; }
+    .cccd-cell { width: 17px; height: 19px; line-height: 17px; text-align: center; border-right: 1px solid #000; font-weight: bold; font-size: 10.5pt; }
+    .cccd-cell:last-child { border-right: none; }
+    @media print {
+      body { background: #fff; padding: 0; }
+      .no-print { display: none !important; }
+      .ct01-print-page { width: 100%; min-height: auto; margin: 0; padding: 0; box-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="no-print">
+    <span>Bản in Mẫu CT01 (${regsList.length} phiếu) — Khổ chuẩn A4</span>
+    <div>
+      <button onclick="window.print()" style="background:#10b981;color:#fff;">In ngay (Ctrl+P)</button>
+      <button onclick="window.close()" style="background:#ef4444;color:#fff;">Đóng</button>
+    </div>
+  </div>
+  ${pagesHtml}
+  <script>window.addEventListener('load', function () { setTimeout(function () { window.print(); }, 300); });<\/script>
+</body>
+</html>`);
+          win.document.close();
+        } else {
+          const printArea = document.getElementById('ct01PrintArea');
+          printArea.innerHTML = pagesHtml;
+          setTimeout(() => { window.print(); }, 150);
+        }
+      } catch (err) {
+        hideLoading();
+        toast(err.message, 'error');
+      }
+    }
+
+    function printOneRegUI(regId) {
+      const r = STATE.registrations.find(x => x.RegId === regId);
+      if (r) printRegistrationsListDirect([r]);
+    }
+
+    function printSelectedRegsUI() {
+      const ids = Array.from(document.querySelectorAll('.reg-chk:checked')).map(c => c.value);
+      if (ids.length === 0) { toast('Vui lòng tích chọn ít nhất 1 hồ sơ để in.', 'warn'); return; }
+      const idSet = new Set(ids);
+      printRegistrationsListDirect(STATE.registrations.filter(r => idSet.has(r.RegId)));
+    }
+
+    async function printBatchDirectUI(batchId) {
+      try {
+        showLoading('Đang tải danh sách phiếu trong đợt để in...');
+        const res = await runGAS('apiGetRegistrations', STATE.token, { batchId, status: 'ALL' });
+        const list = (res.registrations || []).slice().reverse();
+        hideLoading();
+        if (list.length === 0) { toast('Đợt này chưa có hồ sơ nào.', 'warn'); return; }
+        printRegistrationsListDirect(list);
+      } catch (err) {
+        hideLoading();
+        toast(err.message, 'error');
+      }
+    }
+
+    async function openCT01Preview(regId) {
+      const r = STATE.registrations.find(x => x.RegId === regId); if (!r) return;
+      let sigUrl = r.SignatureDataUrl || '';
+      if (!sigUrl && r.HasSignature) {
+        try {
+          showLoading('Đang tải ảnh chữ ký bảo mật...');
+          const sigRes = await runGAS('apiGetSignatureImage', STATE.token, regId);
+          if (sigRes && sigRes.ok) sigUrl = sigRes.dataUrl;
+        } catch (e) {} finally { hideLoading(); }
+      }
+
+      document.getElementById('ct01PreviewContent').innerHTML = buildCT01DocumentHtml(r, sigUrl, false);
+      document.getElementById('btnPreviewTopPrint').onclick = function () { printOneRegUI(r.RegId); };
+
+      const act = document.getElementById('previewModalActions');
+      act.innerHTML = `
+        <button type="button" onclick="printOneRegUI('${r.RegId}')" class="px-4 py-2 text-xs bg-slate-800 hover:bg-slate-900 text-white rounded-xl font-bold">In phiếu CT01</button>
+        ${(STATE.user && STATE.user.role !== 'STUDENT' && r.HasSignature && r.Status !== 'DU_HO_SO') ? `<button type="button" onclick="closeModal('previewModal'); verifyOneReg('${r.RegId}', 'DU_HO_SO')" class="px-4 py-2 text-xs bg-emerald-600 text-white rounded-xl font-bold">Tích ĐỦ HỒ SƠ</button>` : ''}
+        ${(STATE.user && STATE.user.role !== 'STUDENT' && r.Status !== 'CHO_KY') ? `<button type="button" onclick="closeModal('previewModal'); openReturnModal('${r.RegId}')" class="px-4 py-2 text-xs bg-amber-600 text-white rounded-xl font-bold">Trả hồ sơ làm lại</button>` : ''}
+        <button type="button" onclick="closeModal('previewModal')" class="px-4 py-2 text-xs bg-white border rounded-xl font-semibold">Đóng</button>
+      `;
+      openModal('previewModal');
+    }
+
+    // =========================================================================
+    // TẠO HỒ SƠ (5 CHẾ ĐỘ) & XUẤT WORD/PDF
+    // =========================================================================
+    function switchCreateMode(mode) {
+      document.querySelectorAll('.create-mode-panel').forEach(p => p.classList.add('hidden'));
+      document.querySelectorAll('.create-mode-btn').forEach(b => b.className = 'create-mode-btn px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200');
+      document.getElementById('createMode-' + mode).classList.remove('hidden');
+      document.getElementById('modeBtn-' + mode).className = 'create-mode-btn px-3.5 py-2 rounded-xl text-xs font-bold bg-blue-700 text-white shadow-sm';
+    }
+
+    function renderSingleStudentSelect() {
+      const q = document.getElementById('singleStuSearch').value.trim().toLowerCase();
+      const list = STATE.students.filter(s =>
+        !q || (s.Mssv || '').toLowerCase().includes(q) || s.FullName.toLowerCase().includes(q) || s.Cccd.includes(q)
+      );
+      const sel = document.getElementById('singleStuSelect');
+      sel.innerHTML = list.map((s, idx) =>
+        `<option value="${s.StudentId}" ${idx === 0 ? 'selected' : ''}>[${esc(s.Mssv || 'Chưa có MSSV')}] ${esc(s.FullName)} — Phòng: ${esc(s.Room || '-')} — CCCD: ${esc(s.Cccd)}</option>`
+      ).join('');
+    }
+
+    function isStudentEligibleForRoomBatch(s) {
+      const rk = STATE.registeredKeys || { ids: {}, cccds: {}, mssvs: {} };
+      const sid = String(s.StudentId || '').trim();
+      const cccd = String(s.Cccd || '').replace(/[^0-9]/g, '').trim();
+      const mssv = String(s.Mssv || '').trim().toLowerCase();
+      const inRegKeys = Boolean((sid && rk.ids && rk.ids[sid]) || (cccd && rk.cccds && rk.cccds[cccd]) || (mssv && rk.mssvs && rk.mssvs[mssv]));
+      const inLiveRegs = (STATE.registrations || []).some(r =>
+        (sid && String(r.StudentId || '').trim() === sid) ||
+        (cccd && String(r.Cccd || '').replace(/[^0-9]/g, '').trim() === cccd) ||
+        (mssv && String(r.Mssv || '').trim().toLowerCase() === mssv)
+      );
+      if (inRegKeys || inLiveRegs) return false;
+      const normSt = String(s.TempResStatus || '')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/đ/g, 'd')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (!normSt) return true;
+      if (normSt.indexOf('da gui dich vu cong') > -1) return false;
+      if (normSt.indexOf('dang ky tam tru thanh cong') > -1) return false;
+      return normSt === 'dich vu cong tu choi';
+    }
+
+    function renderRoomBatchPicker() {
+      const searchEl = document.getElementById('roomPickSearch');
+      if (!searchEl) return;
+      const q = searchEl.value.trim().toLowerCase();
+      const roomMap = {};
+      STATE.roomList.forEach(rc => {
+        const k = rc.RoomCode.trim().toUpperCase();
+        roomMap[k] = { name: rc.RoomCode.trim(), head: '', count: 0, total: 0 };
+      });
+      STATE.rooms.forEach(r => {
+        const k = r.RoomName.trim().toUpperCase();
+        if (!roomMap[k]) roomMap[k] = { name: r.RoomName.trim(), head: '', count: 0, total: 0 };
+        roomMap[k].head = r.HeadFullName || '';
+      });
+      STATE.students.forEach(s => {
+        if (!s.Room) return;
+        const k = s.Room.trim().toUpperCase();
+        if (!roomMap[k]) roomMap[k] = { name: s.Room.trim(), head: '', count: 0, total: 0 };
+        roomMap[k].total++;
+        if (isStudentEligibleForRoomBatch(s)) roomMap[k].count++;
+      });
+
+      const eligibleRoomsMap = {};
+      Object.values(roomMap).forEach(r => { if (r.count > 0) eligibleRoomsMap[r.name] = r; });
+      Array.from(STATE.selectedRoomNames).forEach(rn => {
+        if (!eligibleRoomsMap[rn]) STATE.selectedRoomNames.delete(rn);
+      });
+
+      const list = Object.values(roomMap)
+        .filter(r => r.count > 0 && (!q || r.name.toLowerCase().includes(q) || r.head.toLowerCase().includes(q)))
+        .sort((a, b) => a.name.localeCompare(b.name));
+
+      const grid = document.getElementById('roomPickGrid');
+      if (list.length === 0) {
+        grid.innerHTML = `<div class="col-span-full text-xs text-slate-400 py-4 text-center">Không có phòng nào còn sinh viên chưa có hồ sơ.</div>`;
+        document.getElementById('roomPickCount').textContent = 'Đã chọn: 0 phòng (0 SV)';
+        return;
+      }
+      grid.innerHTML = list.map(r => {
+        const checked = STATE.selectedRoomNames.has(r.name);
+        return `
+          <label class="border rounded-xl p-2.5 cursor-pointer flex items-start gap-2 text-xs ${checked ? 'bg-blue-50 border-blue-400' : 'bg-white border-slate-200 hover:bg-slate-50'}">
+            <input type="checkbox" ${checked ? 'checked' : ''} onchange="togglePickRoom('${esc(r.name)}', this.checked)" class="mt-0.5" />
+            <div>
+              <div class="font-bold text-slate-900">Phòng ${esc(r.name)}</div>
+              <div class="text-[11px] text-slate-600 font-medium">${r.count} SV đủ ĐK${r.head ? ' • CH: ' + esc(r.head) : ''}</div>
+            </div>
+          </label>
+        `;
+      }).join('');
+      let selectedSvCount = 0;
+      STATE.selectedRoomNames.forEach(rn => { if (eligibleRoomsMap[rn]) selectedSvCount += eligibleRoomsMap[rn].count; });
+      document.getElementById('roomPickCount').textContent = 'Đã chọn: ' + STATE.selectedRoomNames.size + ' phòng (' + selectedSvCount + ' SV)';
+    }
+
+    function togglePickRoom(roomName, checked) {
+      if (checked) STATE.selectedRoomNames.add(roomName);
+      else STATE.selectedRoomNames.delete(roomName);
+      renderRoomBatchPicker();
+    }
+
+    function renderMultiStudentPicker() {
+      const q = document.getElementById('multiStuSearch').value.trim().toLowerCase();
+      const list = STATE.students.filter(s =>
+        !q || (s.Mssv || '').toLowerCase().includes(q) || s.FullName.toLowerCase().includes(q) || s.Cccd.includes(q) || (s.Room || '').toLowerCase().includes(q)
+      );
+      document.getElementById('multiStuTableBody').innerHTML = list.map(s => `
+        <tr class="hover:bg-slate-50">
+          <td class="p-2.5"><input type="checkbox" class="pick-stu-chk" value="${s.StudentId}" ${STATE.selectedStudentIds.has(s.StudentId) ? 'checked' : ''} onchange="togglePickStudent('${s.StudentId}', this.checked)" /></td>
+          <td class="p-2.5 font-mono">${esc(s.Mssv || '-')}</td>
+          <td class="p-2.5 font-semibold">${esc(s.FullName)}</td>
+          <td class="p-2.5">${esc(s.Dob)}</td>
+          <td class="p-2.5 font-mono">${esc(s.Cccd)}</td>
+          <td class="p-2.5">${esc(s.Room || '-')}</td>
+        </tr>
+      `).join('');
+      document.getElementById('multiSelectedCount').textContent = 'Đã chọn: ' + STATE.selectedStudentIds.size;
+    }
+
+    function togglePickStudent(id, checked) {
+      if (checked) STATE.selectedStudentIds.add(id); else STATE.selectedStudentIds.delete(id);
+      document.getElementById('multiSelectedCount').textContent = 'Đã chọn: ' + STATE.selectedStudentIds.size;
+    }
+    function toggleAllPickStudents(checked) {
+      document.querySelectorAll('.pick-stu-chk').forEach(c => {
+        c.checked = checked;
+        if (checked) STATE.selectedStudentIds.add(c.value); else STATE.selectedStudentIds.delete(c.value);
+      });
+      document.getElementById('multiSelectedCount').textContent = 'Đã chọn: ' + STATE.selectedStudentIds.size;
+    }
+
+    function previewPastedMssv() {
+      const raw = document.getElementById('pasteMssvInput').value;
+      const tokens = raw.split(/[\r\n,;\t\s]+/).map(x => x.trim()).filter(Boolean);
+      const uniqueTokens = Array.from(new Set(tokens));
+      const matched = [];
+      const notFound = [];
+
+      uniqueTokens.forEach(code => {
+        const lower = code.toLowerCase();
+        const found = STATE.students.find(s => (s.Mssv && s.Mssv.trim().toLowerCase() === lower) || s.Cccd === code);
+        if (found) matched.push(found);
+        else notFound.push(code);
+      });
+
+      STATE.pastedMatchedMssv = matched.map(s => s.Mssv || s.Cccd);
+      document.getElementById('btnCreateFromPaste').disabled = matched.length === 0;
+      document.getElementById('pasteMssvStats').textContent = `Khớp ${matched.length}/${uniqueTokens.length} mã`;
+
+      const nfBox = document.getElementById('pasteMssvNotFound');
+      if (notFound.length > 0) {
+        nfBox.textContent = 'Không tìm thấy trong Data SV: ' + notFound.join(', ');
+        nfBox.classList.remove('hidden');
+      } else {
+        nfBox.classList.add('hidden');
+      }
+
+      document.getElementById('pasteMssvPreviewBody').innerHTML = matched.map(s => `
+        <tr><td class="p-2 font-mono">${esc(s.Mssv || '-')}</td><td class="p-2 font-medium">${esc(s.FullName)}</td><td class="p-2">${esc(s.Room || '-')}</td><td class="p-2 font-mono">${esc(s.Cccd)}</td></tr>
+      `).join('');
+    }
+
+    function parseExcelFile(file, callback) {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
+          const ws = wb.Sheets[wb.SheetNames[0]];
+          const raw = XLSX.utils.sheet_to_json(ws, { defval: '', raw: false });
+          const mapped = raw.map(row => {
+            const get = (...keys) => {
+              for (const k of Object.keys(row)) {
+                const nk = k.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').trim();
+                for (const target of keys) if (nk.includes(target)) return String(row[k] || '').trim();
+              }
+              return '';
+            };
+            return {
+              Mssv: get('mssv', 'ma so sinh vien', 'ma sv', 'ma sinh vien'),
+              FullName: get('ho va ten', 'ho ten', 'fullname', 'ten sinh vien', 'ho, chu dem'),
+              Dob: get('ngay sinh', 'dob', 'ngay, thang'),
+              Gender: get('gioi tinh', 'gender'),
+              Cccd: get('dinh danh', 'cccd', 'cmnd', 'so ddcn'),
+              Phone: get('dien thoai', 'sdt', 'phone'),
+              Email: get('email', 'mail'),
+              Room: get('phong', 'room'),
+              TempResStatus: get('trang thai tam tru', 'trang thai dang ky', 'trang thai'),
+              Note: get('ghi chu', 'note')
+            };
+          }).filter(r => r.FullName || r.Cccd || r.Mssv);
+          callback(mapped);
+        } catch (err) { toast('Không đọc được file Excel: ' + err.message, 'error'); }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function handleBatchExcelFile(e) {
+      const file = e.target.files[0]; if (!file) return;
+      parseExcelFile(file, (rows) => {
+        STATE.batchExcelRows = rows;
+        document.getElementById('btnCreateFromExcel').disabled = rows.length === 0;
+        document.getElementById('batchExcelPreviewWrap').classList.toggle('hidden', rows.length === 0);
+        document.getElementById('batchExcelPreviewBody').innerHTML = rows.map((r, i) => `
+          <tr><td class="p-2">${i + 1}</td><td class="p-2 font-mono">${esc(r.Mssv)}</td><td class="p-2 font-medium">${esc(r.FullName)}</td><td class="p-2">${esc(r.Dob)}</td><td class="p-2 font-mono">${esc(r.Cccd)}</td><td class="p-2">${esc(r.Room)}</td></tr>
+        `).join('');
+        toast(`Đã đọc ${rows.length} dòng từ file Excel.`);
+      });
+    }
+
+    async function submitCreateBatch(mode) {
+      const regType = document.querySelector('input[name="batchRegType"]:checked').value;
+      const batchName = document.getElementById('newBatchName').value.trim();
+      const note = document.getElementById('newBatchNote').value.trim();
+      let payload = { mode, regType, batchName, note };
+
+      if (mode === 'SINGLE') {
+        const id = document.getElementById('singleStuSelect').value;
+        if (!id) { toast('Vui lòng chọn 1 sinh viên.', 'warn'); return; }
+        payload.studentIds = [id];
+      } else if (mode === 'BY_ROOM') {
+        const rms = Array.from(STATE.selectedRoomNames);
+        if (rms.length === 0) { toast('Vui lòng chọn ít nhất 1 phòng ở.', 'warn'); return; }
+        payload.roomNames = rms;
+      } else if (mode === 'SELECTED') {
+        const ids = Array.from(STATE.selectedStudentIds);
+        if (ids.length === 0) { toast('Vui lòng tích chọn ít nhất 1 sinh viên.', 'warn'); return; }
+        payload.studentIds = ids;
+      } else if (mode === 'PASTE_MSSV') {
+        if (STATE.pastedMatchedMssv.length === 0) { toast('Chưa có MSSV hợp lệ khớp trong Data.', 'warn'); return; }
+        payload.mssvList = STATE.pastedMatchedMssv;
+      } else if (mode === 'EXCEL') {
+        if (STATE.batchExcelRows.length === 0) { toast('Vui lòng chọn file Excel hợp lệ.', 'warn'); return; }
+        payload.excelRows = STATE.batchExcelRows;
+      }
+
+      try {
+        showLoading('Đang tạo đợt hồ sơ tạm trú & gửi Email...');
+        const res = await runGAS('apiCreateBatch', STATE.token, payload);
+        toast(res.message);
+        document.getElementById('newBatchName').value = '';
+        document.getElementById('newBatchNote').value = '';
+        STATE.selectedStudentIds.clear();
+        STATE.selectedRoomNames.clear();
+        STATE.pastedMatchedMssv = [];
+        STATE.batchExcelRows = [];
+        document.getElementById('pasteMssvInput').value = '';
+        document.getElementById('pasteMssvPreviewBody').innerHTML = '';
+        document.getElementById('btnCreateFromPaste').disabled = true;
+        document.getElementById('batchExcelInput').value = '';
+        document.getElementById('batchExcelPreviewWrap').classList.add('hidden');
+        document.getElementById('btnCreateFromExcel').disabled = true;
+        loadStudents(); loadRooms(); loadBatches();
+      } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+    }
+
+    async function loadBatches() {
+      try {
+        const res = await runGAS('apiGetBatches', STATE.token);
+        STATE.batches = res.batches || [];
+        const sel = document.getElementById('filterRegBatch');
+        const cur = sel.value;
+        sel.innerHTML = `<option value="ALL">Tất cả đợt hồ sơ</option>` +
+          STATE.batches.map(b => `<option value="${b.BatchId}">${esc(b.BatchName)} (${b.Stats.total} SV)</option>`).join('');
+        if (cur) sel.value = cur;
+        renderBatchesList();
+      } catch (err) { toast(err.message, 'error'); }
+    }
+
+    function renderBatchesList() {
+      const el = document.getElementById('batchesList');
+      if (!el) return;
+      if (STATE.batches.length === 0) { el.innerHTML = `<div class="text-center text-slate-400 py-8 text-sm">Chưa có đợt hồ sơ nào được tạo.</div>`; return; }
+      const isAdmin = STATE.user && STATE.user.role === 'ADMIN';
+      el.innerHTML = STATE.batches.map(b => `
+        <div class="border border-slate-200 rounded-2xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-slate-50/70 transition">
+          <div class="space-y-1">
+            <div class="font-extrabold text-slate-900">${esc(b.BatchName)}</div>
+            <div class="text-xs text-slate-500">Mã đợt: <span class="font-mono">${esc(b.BatchId)}</span> • Tạo bởi: ${esc(b.CreatedBy)} • ${esc(b.CreatedAt)} ${b.Note ? '• ' + esc(b.Note) : ''}</div>
+            <div class="flex flex-wrap gap-2 text-xs pt-1">
+              <span class="px-2.5 py-0.5 rounded-lg bg-slate-100 text-slate-700 font-bold">Tổng: ${b.Stats.total}</span>
+              <span class="px-2.5 py-0.5 rounded-lg bg-blue-50 text-blue-800 font-bold">Đã gửi: ${b.Stats.daGui}</span>
+              <span class="px-2.5 py-0.5 rounded-lg bg-emerald-50 text-emerald-800 font-bold">Đủ hồ sơ: ${b.Stats.duHoSo}</span>
+              <span class="px-2.5 py-0.5 rounded-lg bg-amber-50 text-amber-800 font-bold">Chờ ký: ${b.Stats.choKy + b.Stats.thuHoi}</span>
+              <span class="px-2.5 py-0.5 rounded-lg bg-rose-50 text-rose-700 font-bold">Trả lại: ${b.Stats.boSung}</span>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button type="button" onclick="openBatchReviewAndSign('${b.BatchId}')" class="px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 rounded-xl text-xs font-bold" title="Mở danh sách hồ sơ của đợt này để kiểm tra hoặc xóa lẻ SV ra trường">Quản lý DS / Xóa lẻ</button>
+            ${(b.Stats.choKy + b.Stats.thuHoi + b.Stats.boSung) > 0 ? `<button type="button" onclick="exportBatchUnsignedExcel('${b.BatchId}', '${esc(b.BatchName)}')" class="px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 rounded-xl text-xs font-bold">Excel chưa ký (${b.Stats.choKy + b.Stats.thuHoi + b.Stats.boSung})</button>` : ''}
+            <button type="button" onclick="printBatchDirectUI('${b.BatchId}')" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-bold">In CT01</button>
+            ${b.WordUrl ? `<a href="${esc(b.WordUrl)}" target="_blank" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold">Word (.docx)</a>` : ''}
+            ${b.PdfZipUrl ? `<a href="${esc(b.PdfZipUrl)}" target="_blank" class="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold">ZIP PDF</a>` : ''}
+            ${b.PdfFolderUrl ? `<a href="${esc(b.PdfFolderUrl)}" target="_blank" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold">Thư mục PDF</a>` : ''}
+            ${b.CvWordUrl ? `<a href="${esc(b.CvWordUrl)}" target="_blank" class="px-3 py-1.5 bg-violet-600 hover:bg-violet-700 text-white rounded-xl text-xs font-bold">CV Word</a>` : ''}
+            ${b.CvPdfUrl ? `<a href="${esc(b.CvPdfUrl)}" target="_blank" class="px-3 py-1.5 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-bold">CV PDF</a>` : ''}
+            ${(b.Stats.choKy + b.Stats.thuHoi + b.Stats.boSung) > 0 ? `<button type="button" onclick="sendBatchReminderUI('${b.BatchId}', '${esc(b.BatchName)}')" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold">Nhắc ký (${b.Stats.choKy + b.Stats.thuHoi + b.Stats.boSung})</button>` : ''}
+            ${isAdmin ? `
+              <button type="button" onclick="openExportModal('${b.BatchId}', '${esc(b.BatchName)}')" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold">${b.WordUrl ? 'Xuất lại' : 'Xuất file'}</button>
+              <button type="button" onclick="deleteBatch('${b.BatchId}')" class="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-xl text-xs font-bold">Xóa</button>
+            ` : ''}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function openExportModal(batchId, batchName) {
+      document.getElementById('exportBatchId').value = batchId;
+      document.getElementById('exportBatchTitle').textContent = 'Đợt hồ sơ: ' + batchName;
+      openModal('exportModal');
+    }
+    async function executeExportBatch() {
+      const batchId = document.getElementById('exportBatchId').value;
+      const signDateStr = document.getElementById('exportSignDate').value;
+      const onlyVerified = document.getElementById('exportOnlyVerified').checked;
+      closeModal('exportModal');
+      try {
+        showLoading('Đang kết xuất file Word tổng (.docx) & tách ZIP PDF...');
+        const res = await runGAS('apiExportBatch', STATE.token, { batchId, signDateStr, onlyVerified });
+        toast(res.message); loadBatches();
+      } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+    }
+    async function deleteBatch(batchId) {
+      const ok = await uiConfirm('Xác nhận xóa đợt hồ sơ này cùng các bản ghi liên quan?', 'Xóa đợt hồ sơ', 'Xóa đợt', true);
+      if (!ok) return;
+      try { showLoading('Đang xóa...'); const res = await runGAS('apiDeleteBatch', STATE.token, batchId); toast(res.message); loadBatches(); loadStudents(); }
+      catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+    }
+
+    // =========================================================================
+    // DANH MỤC PHÒNG Ở & CHỦ HỘ TẠM TRÚ
+    // =========================================================================
+    async function loadRoomList() {
+      try {
+        const res = await runGAS('apiGetRoomList', STATE.token);
+        STATE.roomList = res.roomList || [];
+        populateAllRoomDropdowns();
+        renderRoomCatalogChips();
+        renderRoomBatchPicker();
+        refreshDataSvSyncStatusUI();
+      } catch (err) { toast(err.message, 'error'); }
+    }
+
+    function populateAllRoomDropdowns() {
+      const codes = STATE.roomList.map(r => r.RoomCode);
+      const fillSelect = (id, firstLabel, firstVal, preserve) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const cur = preserve ? el.value : '';
+        el.innerHTML = `<option value="${firstVal}">${firstLabel}</option>` +
+          codes.map(c => `<option value="${esc(c)}">Phòng ${esc(c)}</option>`).join('');
+        if (cur && codes.includes(cur)) el.value = cur;
+      };
+      fillSelect('stuFilterRoom', 'Tất cả phòng', 'ALL', true);
+      fillSelect('filterRegRoom', 'Tất cả phòng', 'ALL', true);
+      fillSelect('stuFormRoom', '-- Chọn phòng ở --', '', true);
+      fillSelect('rmFormName', '-- Chọn phòng ở --', '', true);
+    }
+
+    function renderRoomCatalogChips() {
+      const badge = document.getElementById('roomCatalogBadge');
+      const wrap = document.getElementById('roomCatalogChips');
+      if (!badge || !wrap) return;
+      badge.textContent = STATE.roomList.length + ' phòng';
+      if (STATE.roomList.length === 0) {
+        wrap.innerHTML = `<span class="text-xs text-slate-400">Chưa có phòng nào trong danh mục.</span>`;
+        return;
+      }
+      wrap.innerHTML = STATE.roomList.map(r => `
+        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-slate-100 border border-slate-200 text-xs font-mono font-bold text-slate-700">
+          ${esc(r.RoomCode)}
+          <button type="button" onclick="deleteRoomCatalogItem('${esc(r.RoomCode)}')" class="text-rose-500 hover:text-rose-700 font-bold ml-0.5" title="Xóa phòng">&times;</button>
+        </span>
+      `).join('');
+    }
+
+    async function addSingleRoomCatalog() {
+      const code = document.getElementById('catRoomCode').value.trim().toUpperCase();
+      const area = document.getElementById('catRoomArea').value.trim();
+      if (!code) { toast('Vui lòng nhập mã phòng.', 'warn'); return; }
+      try {
+        showLoading('Đang thêm phòng...');
+        const res = await runGAS('apiSaveRoomCatalogItem', STATE.token, { RoomCode: code, Area: area, Note: '' });
+        toast(res.message);
+        document.getElementById('catRoomCode').value = '';
+        loadRoomList();
+      } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+    }
+
+    async function bulkCreateRoomsCatalog() {
+      const prefix = document.getElementById('bulkPrefix').value.trim().toUpperCase();
+      const startNum = document.getElementById('bulkStart').value;
+      const endNum = document.getElementById('bulkEnd').value;
+      const padLength = document.getElementById('bulkPad').value;
+      if (!prefix) { toast('Vui lòng nhập tiền tố dãy phòng (VD: A1, B2).', 'warn'); return; }
+      try {
+        showLoading('Đang tạo hàng loạt danh sách phòng...');
+        const res = await runGAS('apiBulkCreateRoomList', STATE.token, { prefix, startNum, endNum, padLength, area: 'Dãy ' + prefix });
+        toast(res.message);
+        loadRoomList();
+      } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+    }
+
+    async function deleteRoomCatalogItem(code) {
+      const ok = await uiConfirm('Xóa phòng ' + code + ' khỏi danh mục menu thả xuống?', 'Xóa mã phòng', 'Xóa', true);
+      if (!ok) return;
+      try {
+        showLoading('Đang xóa...');
+        const res = await runGAS('apiDeleteRoomCatalogItem', STATE.token, code);
+        toast(res.message);
+        loadRoomList();
+      } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+    }
+
+    async function resetStudentDataSheetUI() {
+      const ok1 = await uiConfirm('CẢNH BÁO: Thao tác này sẽ xóa sạch sheet Students hiện tại và khởi tạo lại chuẩn 13 cột chống lệch dòng.\n\nBạn chắc chắn muốn tiếp tục?', 'Khởi tạo lại bảng Data SV', 'Tiếp tục', true);
+      if (!ok1) return;
+      try {
+        showLoading('Đang khởi tạo lại bảng Data sinh viên...');
+        const res = await runGAS('apiResetStudentSheet', STATE.token);
+        toast(res.message);
+        loadRoomList();
+        loadStudents();
+      } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+    }
+
+    async function fixAllSheetsUI() {
+      try {
+        showLoading('Đang kiểm tra & sửa cấu trúc bảng dữ liệu...');
+        const res = await runGAS('apiFixAllSheets', STATE.token);
+        toast(res.message);
+        loadBatches();
+      } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+    }
+
+    async function loadRooms() {
+      try {
+        const res = await runGAS('apiGetRooms', STATE.token);
+        STATE.rooms = res.rooms || [];
+        document.getElementById('roomTotalBadge').textContent = STATE.rooms.length + ' phòng';
+        renderRoomsTable();
+        renderRoomBatchPicker();
+      } catch (err) { toast(err.message, 'error'); }
+    }
+
+    function renderRoomsTable() {
+      const q = document.getElementById('roomSearchInput').value.trim().toLowerCase();
+      const filtered = STATE.rooms.filter(r =>
+        !q || r.RoomName.toLowerCase().includes(q) || (r.HeadFullName || '').toLowerCase().includes(q) || (r.HeadCccd || '').includes(q)
+      );
+      const isAdmin = STATE.user && STATE.user.role === 'ADMIN';
+      const tbody = document.getElementById('roomsTableBody');
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="8" class="p-8 text-center text-slate-400">Chưa có dữ liệu phòng ở &amp; chủ hộ tạm trú.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = filtered.map(r => `
+        <tr class="hover:bg-slate-50/80">
+          <td class="p-3 font-extrabold text-blue-900">Phòng ${esc(r.RoomName)}</td>
+          <td class="p-3 font-bold text-slate-900">${esc(r.HeadFullName || '-')}</td>
+          <td class="p-3">${esc(r.HeadDob || '-')}</td>
+          <td class="p-3 font-mono text-blue-800 font-semibold">${esc(r.HeadCccd || '-')}</td>
+          <td class="p-3 text-xs font-bold text-emerald-700">${esc(r.HeadTempResExpiry || '-')}</td>
+          <td class="p-3 text-center"><span class="px-2.5 py-0.5 bg-slate-100 rounded-full text-xs font-bold">${r.StudentCount || 0}</span></td>
+          <td class="p-3 text-xs text-slate-500">${esc(r.Note || '')}</td>
+          <td class="p-3 text-right whitespace-nowrap space-x-1">
+            ${isAdmin ? `
+              <button type="button" onclick="openRoomModal('${r.RoomId}')" class="px-2.5 py-1 text-xs bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-lg font-bold">Sửa</button>
+              <button type="button" onclick="deleteRoom('${r.RoomId}')" class="px-2.5 py-1 text-xs bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-lg font-bold">Xóa</button>
+            ` : '-'}
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function openRoomModal(roomId) {
+      const r = roomId ? STATE.rooms.find(x => x.RoomId === roomId) : null;
+      document.getElementById('roomModalTitle').textContent = r ? ('Cập nhật Phòng ' + r.RoomName) : 'Thêm Phòng ở & Chủ hộ tạm trú';
+      document.getElementById('rmFormId').value = r ? r.RoomId : '';
+      populateAllRoomDropdowns();
+      const rmSel = document.getElementById('rmFormName');
+      if (r && r.RoomName && !Array.from(rmSel.options).some(o => o.value === r.RoomName)) {
+        const opt = document.createElement('option'); opt.value = r.RoomName; opt.textContent = 'Phòng ' + r.RoomName; rmSel.appendChild(opt);
+      }
+      rmSel.value = r ? r.RoomName : '';
+      document.getElementById('rmFormHeadName').value = r ? r.HeadFullName : '';
+      document.getElementById('rmFormHeadDob').value = r ? r.HeadDob : '';
+      document.getElementById('rmFormHeadCccd').value = r ? r.HeadCccd : '';
+      document.getElementById('rmFormHeadExpiry').value = r ? (r.HeadTempResExpiry || '') : '';
+      document.getElementById('rmFormNote').value = r ? r.Note : '';
+
+      const pick = document.getElementById('rmPickFromStudent');
+      pick.innerHTML = `<option value="">-- Chọn nhanh từ danh sách sinh viên (tùy chọn) --</option>` +
+        STATE.students.map(s => `<option value="${s.StudentId}">[P.${esc(s.Room || '?')}] ${esc(s.Mssv || '')} - ${esc(s.FullName)} (${esc(s.Cccd)})</option>`).join('');
+      openModal('roomModal');
+    }
+
+    function fillRoomHeadFromStudent() {
+      const id = document.getElementById('rmPickFromStudent').value;
+      const s = STATE.students.find(x => x.StudentId === id);
+      if (!s) return;
+      if (!document.getElementById('rmFormName').value.trim() && s.Room) document.getElementById('rmFormName').value = s.Room;
+      document.getElementById('rmFormHeadName').value = s.FullName || '';
+      document.getElementById('rmFormHeadDob').value = s.Dob || '';
+      document.getElementById('rmFormHeadCccd').value = s.Cccd || '';
+    }
+
+    async function saveRoomForm() {
+      const payload = {
+        RoomId: document.getElementById('rmFormId').value,
+        RoomName: document.getElementById('rmFormName').value.trim(),
+        HeadFullName: document.getElementById('rmFormHeadName').value.trim(),
+        HeadDob: document.getElementById('rmFormHeadDob').value.trim(),
+        HeadCccd: document.getElementById('rmFormHeadCccd').value.trim(),
+        HeadTempResExpiry: document.getElementById('rmFormHeadExpiry').value.trim(),
+        Note: document.getElementById('rmFormNote').value.trim()
+      };
+      try {
+        showLoading('Đang lưu phòng & chủ hộ...');
+        const res = await runGAS('apiSaveRoom', STATE.token, payload);
+        toast(res.message); closeModal('roomModal'); loadRooms(); loadStudents();
+      } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+    }
+
+    async function deleteRoom(roomId) {
+      const ok = await uiConfirm('Xác nhận xóa thông tin chủ hộ của phòng ở này?', 'Xóa phòng', 'Xóa', true);
+      if (!ok) return;
+      try { showLoading('Đang xóa...'); const res = await runGAS('apiDeleteRoom', STATE.token, roomId); toast(res.message); loadRooms(); }
+      catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+    }
+
+    function downloadRoomExcelTemplate() {
+      const sample = [{ 'Phòng': 'A002', 'Họ và tên chủ hộ': 'Đàng Nữ Hoàng Phương', 'Ngày sinh': '18/11/2005', 'Số định danh cá nhân': '058305000606', 'Hết hạn tạm trú': '30/06/2027', 'Ghi chú': '' }];
+      const ws = XLSX.utils.json_to_sheet(sample);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'PhongVaChuHo');
+      XLSX.writeFile(wb, 'Mau_Phong_ChuHo_KTX_HCMUE.xlsx');
+    }
+
+    function handleImportRoomsExcel(e) {
+      const file = e.target.files[0]; if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async (ev) => {
+        try {
+          const wb = XLSX.read(new Uint8Array(ev.target.result), { type: 'array' });
+          const raw = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '', raw: false });
+          const rows = raw.map(row => {
+            const get = (...keys) => {
+              for (const k of Object.keys(row)) {
+                const nk = k.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').trim();
+                for (const target of keys) if (nk.includes(target)) return String(row[k] || '').trim();
+              }
+              return '';
+            };
+            return {
+              RoomName: get('phong', 'room'),
+              HeadFullName: get('ho va ten', 'chu ho', 'ho ten'),
+              HeadDob: get('ngay sinh', 'dob'),
+              HeadCccd: get('dinh danh', 'cccd', 'cmnd'),
+              HeadTempResExpiry: get('het han', 'expiry'),
+              Note: get('ghi chu', 'note')
+            };
+          }).filter(r => r.RoomName);
+          if (rows.length === 0) { toast('Không tìm thấy dữ liệu phòng hợp lệ.', 'warn'); return; }
+          showLoading('Đang import danh sách phòng & chủ hộ...');
+          const res = await runGAS('apiImportRooms', STATE.token, rows);
+          toast(res.message); loadRooms();
+        } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); e.target.value = ''; }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    // =========================================================================
+    // DATA SINH VIÊN
+    // =========================================================================
+    async function loadStudents() {
+      try {
+        const res = await runGAS('apiGetStudents', STATE.token);
+        STATE.students = res.students || [];
+        STATE.registeredKeys = res.registeredKeys || { ids: {}, cccds: {}, mssvs: {} };
+        document.getElementById('stuTotalBadge').textContent = STATE.students.length + ' sinh viên';
+        renderStudentsTable();
+        renderSingleStudentSelect();
+        renderMultiStudentPicker();
+        renderRoomBatchPicker();
+      } catch (err) { toast(err.message, 'error'); }
+    }
+
+    function isStudentWithoutTempRes(s) {
+      const st = String(s.TempResStatus || '').trim();
+      if (!st) return true;
+      return st === 'Dịch vụ công từ chối';
+    }
+
+    function isStudentInRegistrations(s) {
+      const rk = STATE.registeredKeys || { ids: {}, cccds: {}, mssvs: {} };
+      const sid = String(s.StudentId || '').trim();
+      const cccd = String(s.Cccd || '').replace(/[^0-9]/g, '').trim();
+      const mssv = String(s.Mssv || '').trim().toLowerCase();
+      return Boolean((sid && rk.ids && rk.ids[sid]) || (cccd && rk.cccds && rk.cccds[cccd]) || (mssv && rk.mssvs && rk.mssvs[mssv]));
+    }
+
+    function getFilteredStudentsForTable() {
+      const q = document.getElementById('stuSearchInput').value.trim().toLowerCase();
+      const rmFilter = document.getElementById('stuFilterRoom').value;
+      const stFilter = document.getElementById('stuFilterTempStatus').value;
+      return STATE.students.filter(s => {
+        const matchRoom = rmFilter === 'ALL' || (s.Room || '').trim().toUpperCase() === rmFilter.toUpperCase();
+        const stVal = (s.TempResStatus || '').trim();
+        let matchSt = true;
+        if (stFilter === 'NONE') matchSt = !stVal;
+        else if (stFilter === 'CHUA_CO_TAM_TRU') matchSt = isStudentWithoutTempRes(s);
+        else if (stFilter === 'CHUA_TAO_HO_SO') matchSt = isStudentWithoutTempRes(s) && !isStudentInRegistrations(s);
+        else if (stFilter !== 'ALL') matchSt = (stVal === stFilter);
+
+        const matchQ = !q || (s.Mssv || '').toLowerCase().includes(q) || s.FullName.toLowerCase().includes(q) || (s.Email || '').toLowerCase().includes(q) || s.Cccd.includes(q) || (s.Phone || '').includes(q) || (s.Room || '').toLowerCase().includes(q);
+        return matchRoom && matchSt && matchQ;
+      });
+    }
+
+    function quickSetStudentTempFilter(val) {
+      const sel = document.getElementById('stuFilterTempStatus');
+      if (!sel) return;
+      sel.value = val;
+      renderStudentsTable();
+    }
+
+    function renderStudentsTable() {
+      const filtered = getFilteredStudentsForTable();
+      const badge = document.getElementById('stuTotalBadge');
+      if (badge) {
+        badge.textContent = filtered.length === STATE.students.length
+          ? `${STATE.students.length} sinh viên`
+          : `Lọc: ${filtered.length} / ${STATE.students.length} SV`;
+      }
+      const expBtnLbl = document.getElementById('btnExportFilteredStuLabel');
+      if (expBtnLbl) expBtnLbl.textContent = `Xuất Excel theo bộ lọc (${filtered.length})`;
+
+      const isAdmin = STATE.user && STATE.user.role === 'ADMIN';
+      const tbody = document.getElementById('studentsTableBody');
+      if (filtered.length === 0) { tbody.innerHTML = `<tr><td colspan="8" class="p-8 text-center text-slate-400">Không có sinh viên nào khớp bộ lọc hiện tại.</td></tr>`; return; }
+      tbody.innerHTML = filtered.map(s => {
+        const st = s.TempResStatus || '';
+        const stBadgeCls = st.includes('thành công') ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : (st === 'Đã gửi dịch vụ công' ? 'bg-blue-50 text-blue-800 border border-blue-200' : (st === 'Dịch vụ công từ chối' ? 'bg-rose-50 text-rose-700 border border-rose-200' : 'bg-slate-100 text-slate-500'));
+        return `
+        <tr class="hover:bg-slate-50/80">
+          <td class="p-3"><input type="checkbox" class="stu-tbl-chk" value="${s.StudentId}" /></td>
+          <td class="p-3 font-mono text-xs font-extrabold text-slate-700">${esc(s.Mssv || '-')}</td>
+          <td class="p-3">
+            <div class="font-bold text-slate-900">${esc(s.FullName)}</div>
+            <div class="text-[11px] ${s.Email ? 'text-blue-700 font-medium' : 'text-amber-600 italic'}">${esc(s.Email || 'Chưa có Email OTP')}</div>
+          </td>
+          <td class="p-3 text-xs">${esc(s.Dob)}<br/><span class="text-slate-500">${esc(s.Gender)}</span></td>
+          <td class="p-3 font-mono text-blue-800 font-semibold">${esc(s.Cccd)}</td>
+          <td class="p-3 text-xs text-slate-600"><b>Phòng ${esc(s.Room || '-')}</b><br/>SĐT: ${esc(s.Phone || '-')}</td>
+          <td class="p-3 text-xs">
+            ${st ? `<span class="inline-block px-2.5 py-0.5 rounded-full font-bold ${stBadgeCls}">${esc(st)}</span>` : `<span class="text-slate-400">-</span>`}
+            ${s.TempResExpiry ? `<div class="text-[11px] text-slate-600 mt-0.5">Hết hạn: <b>${esc(s.TempResExpiry)}</b></div>` : ''}
+          </td>
+          <td class="p-3 text-right whitespace-nowrap space-x-1">
+            ${isAdmin ? `
+              <button type="button" onclick="openStudentModal('${s.StudentId}')" class="px-2.5 py-1 text-xs bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-lg font-bold">Sửa</button>
+              <button type="button" onclick="deleteStudent('${s.StudentId}')" class="px-2.5 py-1 text-xs bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-lg font-bold">Xóa</button>
+            ` : '-'}
+          </td>
+        </tr>`;
+      }).join('');
+    }
+
+    function toggleAllStuTable(checked) { document.querySelectorAll('.stu-tbl-chk').forEach(c => c.checked = checked); }
+
+    async function batchUpdateStuTempStatusUI() {
+      const ids = Array.from(document.querySelectorAll('.stu-tbl-chk:checked')).map(c => c.value);
+      if (ids.length === 0) { toast('Vui lòng tích chọn ít nhất 1 sinh viên.', 'warn'); return; }
+      const st = document.getElementById('stuBulkStatusSelect').value;
+      try {
+        showLoading('Đang cập nhật trạng thái tạm trú...');
+        const res = await runGAS('apiBatchUpdateStudentTempResStatus', STATE.token, ids, st);
+        toast(res.message); loadStudents();
+      } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+    }
+
+    function previewStudentTempExpiry() {
+      const st = document.getElementById('stuFormTempStatus').value;
+      const rm = document.getElementById('stuFormRoom').value.trim().toUpperCase();
+      if (st === 'Đăng ký tạm trú thành công' || st === 'Đăng ký tạm trú thành công trước đó') {
+        const foundRm = STATE.rooms.find(r => r.RoomName.trim().toUpperCase() === rm);
+        document.getElementById('stuFormTempExpiry').value = foundRm && foundRm.HeadTempResExpiry ? foundRm.HeadTempResExpiry : '';
+      } else {
+        document.getElementById('stuFormTempExpiry').value = '';
+      }
+    }
+
+    function openStudentModal(studentId) {
+      const s = studentId ? STATE.students.find(x => x.StudentId === studentId) : null;
+      document.getElementById('studentModalTitle').textContent = s ? 'Chỉnh sửa thông tin Sinh viên' : 'Thêm Sinh viên mới';
+      document.getElementById('stuFormId').value = s ? s.StudentId : '';
+      document.getElementById('stuFormMssv').value = s ? (s.Mssv || '') : '';
+      document.getElementById('stuFormName').value = s ? s.FullName : '';
+      document.getElementById('stuFormDob').value = s ? s.Dob : '';
+      document.getElementById('stuFormGender').value = s ? (s.Gender || 'Nam') : 'Nam';
+      document.getElementById('stuFormCccd').value = s ? s.Cccd : '';
+      document.getElementById('stuFormPhone').value = s ? s.Phone : '';
+      document.getElementById('stuFormEmail').value = s ? s.Email : '';
+      populateAllRoomDropdowns();
+      const stuRoomSel = document.getElementById('stuFormRoom');
+      if (s && s.Room && !Array.from(stuRoomSel.options).some(o => o.value === s.Room)) {
+        const opt = document.createElement('option'); opt.value = s.Room; opt.textContent = 'Phòng ' + s.Room; stuRoomSel.appendChild(opt);
+      }
+      stuRoomSel.value = s ? s.Room : '';
+      document.getElementById('stuFormTempStatus').value = s ? (s.TempResStatus || '') : '';
+      document.getElementById('stuFormTempExpiry').value = s ? (s.TempResExpiry || '') : '';
+      document.getElementById('stuFormNote').value = s ? s.Note : '';
+      if (!STATE.rooms || STATE.rooms.length === 0) loadRooms();
+      openModal('studentModal');
+    }
+
+    async function saveStudentForm() {
+      const payload = {
+        StudentId: document.getElementById('stuFormId').value,
+        Mssv: document.getElementById('stuFormMssv').value.trim(),
+        FullName: document.getElementById('stuFormName').value.trim(),
+        Dob: document.getElementById('stuFormDob').value.trim(),
+        Gender: document.getElementById('stuFormGender').value,
+        Cccd: document.getElementById('stuFormCccd').value.trim(),
+        Phone: document.getElementById('stuFormPhone').value.trim(),
+        Email: document.getElementById('stuFormEmail').value.trim(),
+        Room: document.getElementById('stuFormRoom').value.trim(),
+        TempResStatus: document.getElementById('stuFormTempStatus').value,
+        Note: document.getElementById('stuFormNote').value.trim()
+      };
+      try {
+        showLoading('Đang lưu sinh viên...');
+        const res = await runGAS('apiSaveStudent', STATE.token, payload);
+        toast(res.message); closeModal('studentModal'); loadStudents();
+      } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+    }
+
+    async function deleteStudent(id) {
+      const ok = await uiConfirm('Xác nhận xóa sinh viên này khỏi Data?', 'Xóa sinh viên', 'Xóa', true);
+      if (!ok) return;
+      try { showLoading('Đang xóa...'); const res = await runGAS('apiDeleteStudent', STATE.token, id); toast(res.message); loadStudents(); }
+      catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+    }
+
+    function handleImportStudentsExcel(e) {
+      const file = e.target.files[0]; if (!file) return;
+      parseExcelFile(file, async (rows) => {
+        if (rows.length === 0) { toast('Không tìm thấy dữ liệu hợp lệ.', 'warn'); return; }
+        const ok = await uiConfirm(`Import ${rows.length} sinh viên vào hệ thống?`, 'Import Excel Sinh viên', 'Import ngay');
+        if (!ok) { e.target.value = ''; return; }
+        try { showLoading('Đang import sinh viên...'); const res = await runGAS('apiImportStudents', STATE.token, rows); toast(res.message); loadStudents(); }
+        catch (err) { toast(err.message, 'error'); } finally { hideLoading(); e.target.value = ''; }
+      });
+    }
+
+    function downloadExcelTemplate() {
+      const sample = [{
+        'MSSV': 'SV2026001',
+        'Họ và tên': 'Nguyễn Hồ Thảo Chi',
+        'Ngày sinh': '28/02/2006',
+        'Giới tính': 'Nữ',
+        'Số định danh cá nhân': '054306000870',
+        'Số điện thoại': '0912345678',
+        'Email': 'sinhvien01@gmail.com',
+        'Phòng': 'A002',
+        'Trạng thái tạm trú': ''
+      }];
+      const ws = XLSX.utils.json_to_sheet(sample);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'DanhSachSinhVien');
+      XLSX.writeFile(wb, 'Mau_DanhSach_SinhVien_TamTru_KTX_HCMUE.xlsx');
+    }
+
+    function downloadStudentsWorkbook(list, fileNamePrefix) {
+      if (!list || list.length === 0) {
+        toast('Không có dữ liệu sinh viên nào khớp bộ lọc để xuất Excel.', 'warn');
+        return;
+      }
+      const data = list.map((s, idx) => ({
+        'STT': idx + 1,
+        'MSSV': s.Mssv || '',
+        'Họ và tên': s.FullName || '',
+        'Ngày sinh': s.Dob || '',
+        'Giới tính': s.Gender || '',
+        'Số định danh cá nhân': s.Cccd || '',
+        'Số điện thoại': s.Phone || '',
+        'Email': s.Email || '',
+        'Phòng KTX': s.Room || '',
+        'Đã tạo hồ sơ CT01': isStudentInRegistrations(s) ? 'Đã tạo hồ sơ' : 'Chưa tạo hồ sơ',
+        'Trạng thái tạm trú': s.TempResStatus || 'Chưa có tạm trú',
+        'Hết hạn tạm trú': s.TempResExpiry || '',
+        'Ghi chú': s.Note || ''
+      }));
+      const ws = XLSX.utils.json_to_sheet(data);
+      ws['!cols'] = [
+        { wch: 6 }, { wch: 15 }, { wch: 25 }, { wch: 12 }, { wch: 9 },
+        { wch: 16 }, { wch: 13 }, { wch: 28 }, { wch: 10 }, { wch: 16 },
+        { wch: 26 }, { wch: 14 }, { wch: 22 }
+      ];
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'DataSinhVien');
+      const dStr = new Date().toISOString().slice(0, 10);
+      XLSX.writeFile(wb, `${fileNamePrefix}_${dStr}.xlsx`);
+      toast(`Đã xuất Excel danh sách ${list.length} sinh viên thành công!`);
+    }
+
+    function exportStudentsExcel() {
+      const filtered = getFilteredStudentsForTable();
+      const stFilter = document.getElementById('stuFilterTempStatus').value;
+      const rmFilter = document.getElementById('stuFilterRoom').value;
+      let prefix = 'Data_SinhVien_KTX_HCMUE';
+      if (stFilter === 'CHUA_CO_TAM_TRU' || stFilter === 'NONE') prefix = 'DS_SinhVien_ChuaCoTamTru_KTX';
+      else if (stFilter === 'CHUA_TAO_HO_SO') prefix = 'DS_SinhVien_ChuaTaoHoSoCT01_KTX';
+      else if (stFilter !== 'ALL' || rmFilter !== 'ALL' || document.getElementById('stuSearchInput').value.trim()) prefix = 'DS_SinhVien_TheoBoLoc_KTX';
+      if (rmFilter !== 'ALL') prefix += '_Phong_' + rmFilter;
+      downloadStudentsWorkbook(filtered, prefix);
+    }
+
+    function exportNoTempResStudentsExcel() {
+      quickSetStudentTempFilter('CHUA_CO_TAM_TRU');
+      const filtered = getFilteredStudentsForTable();
+      const rmFilter = document.getElementById('stuFilterRoom').value;
+      const prefix = 'DS_SinhVien_ChuaCoTamTru_KTX' + (rmFilter !== 'ALL' ? ('_Phong_' + rmFilter) : '');
+      downloadStudentsWorkbook(filtered, prefix);
+    }
+
+    // =========================================================================
+    // TÀI KHOẢN NỘI BỘ & CÀI ĐẶT HỆ THỐNG
+    // =========================================================================
+    async function loadUsers() {
+      try { const res = await runGAS('apiGetUsers', STATE.token); STATE.users = res.users || []; renderUsersTable(); }
+      catch (err) { toast(err.message, 'error'); }
+    }
+
+    function renderUsersTable() {
+      const role = document.getElementById('filterUserRole').value;
+      const q = document.getElementById('filterUserSearch').value.trim().toLowerCase();
+      const list = STATE.users
+        .filter(u => u.Role !== 'STUDENT')
+        .filter(u => (role === 'ALL' || u.Role === role) && (!q || u.Username.toLowerCase().includes(q) || u.FullName.toLowerCase().includes(q)));
+      const tbody = document.getElementById('usersTableBody');
+      if (list.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="p-8 text-center text-slate-400">Chưa có tài khoản nội bộ nào khớp bộ lọc.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = list.map(u => `
+        <tr class="hover:bg-slate-50/80">
+          <td class="p-3 font-mono font-bold text-slate-900">${esc(u.Username)}</td>
+          <td class="p-3 font-semibold">${esc(u.FullName)}</td>
+          <td class="p-3"><span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${u.Role === 'ADMIN' ? 'bg-purple-100 text-purple-800' : 'bg-blue-100 text-blue-800'}">${u.Role}</span></td>
+          <td class="p-3"><span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${u.Status === 'ACTIVE' ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">${u.Status}</span></td>
+          <td class="p-3 text-xs text-slate-500">${esc(u.LastLogin || '-')}</td>
+          <td class="p-3 text-right space-x-1 whitespace-nowrap">
+            <button type="button" onclick="resetUserPwd('${esc(u.Username)}')" class="px-2.5 py-1 text-xs bg-amber-100 hover:bg-amber-200 text-amber-900 rounded-lg font-bold">Đặt lại MK</button>
+            <button type="button" onclick="toggleUserStatus('${esc(u.Username)}')" class="px-2.5 py-1 text-xs bg-slate-100 hover:bg-slate-200 rounded-lg font-bold">${u.Status === 'ACTIVE' ? 'Khóa' : 'Mở khóa'}</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function openUserModal() {
+      document.getElementById('usrFormUsername').value = '';
+      document.getElementById('usrFormFullName').value = '';
+      document.getElementById('usrFormRole').value = 'STAFF';
+      document.getElementById('usrFormPassword').value = '';
+      openModal('userModal');
+    }
+    async function saveUserForm() {
+      try {
+        showLoading('Đang lưu tài khoản nội bộ...');
+        const res = await runGAS('apiSaveUser', STATE.token, {
+          Username: document.getElementById('usrFormUsername').value.trim(),
+          FullName: document.getElementById('usrFormFullName').value.trim(),
+          Role: document.getElementById('usrFormRole').value,
+          Password: document.getElementById('usrFormPassword').value
+        });
+        toast(res.message); closeModal('userModal'); loadUsers();
+      } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+    }
+    async function toggleUserStatus(username) {
+      try { showLoading('Đang cập nhật...'); const res = await runGAS('apiToggleUserStatus', STATE.token, username); toast(res.message); loadUsers(); }
+      catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+    }
+    async function resetUserPwd(username) {
+      const pwd = await uiPrompt('Nhập mật khẩu mới cho tài khoản nội bộ "' + username + '" (tối thiểu 8 ký tự):', '', 'Đặt lại mật khẩu bảo mật', 'Mật khẩu mới >= 8 ký tự');
+      if (!pwd) return;
+      try { showLoading('Đang đặt lại mật khẩu...'); const res = await runGAS('apiResetPassword', STATE.token, username, pwd); toast(res.message); }
+      catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+    }
+    function openChangePwdModal() {
+      document.getElementById('oldPwdInput').value = '';
+      document.getElementById('newPwdInput').value = '';
+      document.getElementById('confirmPwdInput').value = '';
+      openModal('pwdModal');
+    }
+    async function submitChangePassword() {
+      const oldP = document.getElementById('oldPwdInput').value;
+      const newP = document.getElementById('newPwdInput').value;
+      const cfP = document.getElementById('confirmPwdInput').value;
+      if (newP !== cfP) { toast('Mật khẩu nhập lại không khớp.', 'error'); return; }
+      try { showLoading('Đang đổi mật khẩu...'); const res = await runGAS('apiChangePassword', STATE.token, oldP, newP); toast(res.message); closeModal('pwdModal'); }
+      catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+    }
+
+    async function loadConfig() {
+      try {
+        const res = await runGAS('apiGetConfig', STATE.token);
+        const c = res.config || {};
+        STATE.pendingBqlSigBase64 = ''; STATE.clearBqlSigFlag = false;
+        document.getElementById('cfgAppTitle').value = c.APP_TITLE || '';
+        document.getElementById('cfgTenDonVi').value = c.TEN_DON_VI || '';
+        document.getElementById('cfgLoginSubtitle').value = c.LOGIN_SUBTITLE || '';
+        document.getElementById('cfgHeaderTitle').value = c.HEADER_TITLE || '';
+        document.getElementById('cfgLoginHint').value = c.LOGIN_HINT || '';
+        document.getElementById('cfgCoQuan').value = c.CO_QUAN_CONG_AN || '';
+        document.getElementById('cfgDiaDanh').value = c.DIA_DANH || '';
+        document.getElementById('cfgNoiDung').value = c.NOI_DUNG_DE_NGHI || '';
+        document.getElementById('cfgAllowEdit').value = c.ALLOW_STUDENT_EDIT_CONTACT || 'TRUE';
+        document.getElementById('cfgWebAppUrl').value = c.WEB_APP_URL || '';
+        document.getElementById('cfgEmailSenderName').value = c.EMAIL_SENDER_NAME || '';
+        document.getElementById('cfgEmailOtpSubject').value = c.EMAIL_OTP_SUBJECT || '[KTX ĐH Sư phạm TP.HCM] Mã xác thực đăng nhập OTP Cổng Tạm trú CT01';
+        document.getElementById('cfgEmailRemindSubject').value = c.EMAIL_REMIND_SUBJECT || '';
+        document.getElementById('cfgEmailSignedSubject').value = c.EMAIL_SIGNED_SUBJECT || '';
+        document.getElementById('cfgEmailApprovedSubject').value = c.EMAIL_APPROVED_SUBJECT || '';
+        document.getElementById('cfgEmailReturnedSubject').value = c.EMAIL_RETURNED_SUBJECT || '';
+        document.getElementById('cfgEmailTempStatusSubject').value = c.EMAIL_TEMP_STATUS_SUBJECT || '';
+        document.getElementById('cfgEmailAgreementSubject').value = c.EMAIL_AGREEMENT_SIGN_SUBJECT || '';
+        document.getElementById('cfgEmailHeadChangeSubject').value = c.EMAIL_HEAD_CHANGE_STATUS_SUBJECT || '';
+        document.getElementById('cfgGraduatingPrefix').value = c.GRADUATING_MSSV_PREFIX || '49';
+        document.getElementById('cfgAutoEmail').value = c.AUTO_EMAIL_NOTIFY || 'TRUE';
+        document.getElementById('cfgBqlHoTen').value = c.BQL_HO_TEN || '';
+        document.getElementById('cfgBqlSoDdcn').value = c.BQL_SO_DDCN || '';
+        document.getElementById('cfgBqlYKien').value = c.BQL_Y_KIEN || '';
+        renderBqlSigPreview(c.BQL_CHU_KY_DATA_URL || '');
+      } catch (err) { toast(err.message, 'error'); }
+    }
+
+    async function saveSystemConfig() {
+      try {
+        showLoading('Đang lưu cài đặt...');
+        const payload = {
+          APP_TITLE: document.getElementById('cfgAppTitle').value.trim(),
+          TEN_DON_VI: document.getElementById('cfgTenDonVi').value.trim(),
+          LOGIN_SUBTITLE: document.getElementById('cfgLoginSubtitle').value.trim(),
+          HEADER_TITLE: document.getElementById('cfgHeaderTitle').value.trim(),
+          LOGIN_HINT: document.getElementById('cfgLoginHint').value.trim(),
+          CO_QUAN_CONG_AN: document.getElementById('cfgCoQuan').value.trim(),
+          DIA_DANH: document.getElementById('cfgDiaDanh').value.trim(),
+          NOI_DUNG_DE_NGHI: document.getElementById('cfgNoiDung').value.trim(),
+          ALLOW_STUDENT_EDIT_CONTACT: document.getElementById('cfgAllowEdit').value,
+          WEB_APP_URL: document.getElementById('cfgWebAppUrl').value.trim(),
+          EMAIL_SENDER_NAME: document.getElementById('cfgEmailSenderName').value.trim(),
+          EMAIL_OTP_SUBJECT: document.getElementById('cfgEmailOtpSubject').value.trim(),
+          EMAIL_REMIND_SUBJECT: document.getElementById('cfgEmailRemindSubject').value.trim(),
+          EMAIL_SIGNED_SUBJECT: document.getElementById('cfgEmailSignedSubject').value.trim(),
+          EMAIL_APPROVED_SUBJECT: document.getElementById('cfgEmailApprovedSubject').value.trim(),
+          EMAIL_RETURNED_SUBJECT: document.getElementById('cfgEmailReturnedSubject').value.trim(),
+          EMAIL_TEMP_STATUS_SUBJECT: document.getElementById('cfgEmailTempStatusSubject').value.trim(),
+          EMAIL_AGREEMENT_SIGN_SUBJECT: document.getElementById('cfgEmailAgreementSubject').value.trim(),
+          EMAIL_HEAD_CHANGE_STATUS_SUBJECT: document.getElementById('cfgEmailHeadChangeSubject').value.trim(),
+          GRADUATING_MSSV_PREFIX: document.getElementById('cfgGraduatingPrefix').value.trim() || '49',
+          AUTO_EMAIL_NOTIFY: document.getElementById('cfgAutoEmail').value,
+          BQL_HO_TEN: document.getElementById('cfgBqlHoTen').value.trim(),
+          BQL_SO_DDCN: document.getElementById('cfgBqlSoDdcn').value.trim(),
+          BQL_Y_KIEN: document.getElementById('cfgBqlYKien').value.trim()
+        };
+        if (STATE.pendingBqlSigBase64) payload.BQL_SIGNATURE_BASE64 = STATE.pendingBqlSigBase64;
+        else if (STATE.clearBqlSigFlag) payload.CLEAR_BQL_SIGNATURE = true;
+
+        const res = await runGAS('apiSaveConfig', STATE.token, payload);
+        STATE.config = res.config || STATE.config;
+        STATE.pendingBqlSigBase64 = ''; STATE.clearBqlSigFlag = false;
+        applyBrandingFromConfig(STATE.config);
+        toast(res.message);
+      } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+    }
+
+    async function loadLogs() {
+      try {
+        const res = await runGAS('apiGetLogs', STATE.token);
+        document.getElementById('logsTableBody').innerHTML = (res.logs || []).map(l => `
+          <tr class="hover:bg-slate-50">
+            <td class="p-2.5 whitespace-nowrap text-slate-500">${esc(l.Timestamp)}</td>
+            <td class="p-2.5 font-mono font-semibold">${esc(l.Username)}</td>
+            <td class="p-2.5"><span class="px-2 py-0.5 rounded bg-slate-100 font-bold text-[10px]">${esc(l.Role)}</span></td>
+            <td class="p-2.5 font-bold text-blue-900">${esc(l.Action)}</td>
+            <td class="p-2.5 font-mono">${esc(l.Target)}</td>
+            <td class="p-2.5 text-slate-600">${esc(l.Detail)}</td>
+          </tr>
+        `).join('');
+      } catch (err) {}
+    }
+
+    // =========================================================================
+    // HỒ SƠ THAY CHỦ HỘ
+    // =========================================================================
+    STATE.hcMembersPool = [];
+
+    function openStudentPortalAgreementSignModal(changeId) {
+      const a = (STATE.studentAgreements || []).find(x => x.ChangeId === changeId);
+      if (!a) return;
+      const me = a.Me || {};
+      STATE.activeAgreementChangeId = changeId;
+      STATE.activeSignReg = { FullName: me.FullName, Cccd: me.Cccd, Room: a.RoomName };
+      STATE.signModalMode = 'STUDENT_PORTAL_AGREEMENT';
+      STATE.uploadedImageObj = null;
+      document.getElementById('sigFileInput').value = '';
+      document.getElementById('signModalTitle').textContent = 'Ký Bản thỏa thuận thay chủ hộ (Phòng ' + a.RoomName + ')';
+      document.getElementById('adminAutoApproveWrap').classList.add('hidden');
+      document.getElementById('chkConfirmInfo').checked = false;
+      document.getElementById('signConfirmLabel').textContent =
+        'Tôi đồng ý nội dung Bản thỏa thuận thay đổi chủ hộ phòng ' + a.RoomName + ' từ ' + (a.OldHeadName || '-') + ' sang ' + a.NewHeadName + '.';
+      document.getElementById('btnSubmitSignModal').textContent = 'Lưu chữ ký thỏa thuận';
+      clearDrawCanvas(); switchSigTab('DRAW');
+      document.getElementById('signStudentSummary').innerHTML = `
+        <div><b>Phòng KTX:</b> <span class="font-bold text-blue-800">${esc(a.RoomName)}</span></div>
+        <div><b>Thành viên ký:</b> ${esc(me.FullName)} • <b>CCCD:</b> ${esc(me.Cccd)}</div>
+        <div><b>Chủ hộ cũ:</b> ${esc(a.OldHeadName || '-')} → <b>Chủ hộ mới:</b> ${esc(a.NewHeadName)}</div>
+      `;
+      document.getElementById('sigPreviewFullName').textContent = me.FullName;
+      if (me.SignatureDataUrl) setSignaturePreview(me.SignatureDataUrl);
+      openModal('signModal');
+    }
+
+    function openAdminProxyAgreementSignModal(changeId, memberCccd, memberName, roomName) {
+      STATE.activeAgreementChangeId = changeId;
+      STATE.activeAgreementMemberCccd = memberCccd;
+      STATE.activeSignReg = { FullName: memberName, Cccd: memberCccd, Room: roomName };
+      STATE.signModalMode = 'ADMIN_PROXY_AGREEMENT';
+      STATE.uploadedImageObj = null;
+      document.getElementById('sigFileInput').value = '';
+      document.getElementById('signModalTitle').textContent = 'Admin ký thay Bản thỏa thuận: ' + memberName;
+      document.getElementById('adminAutoApproveWrap').classList.add('hidden');
+      document.getElementById('chkConfirmInfo').checked = true;
+      document.getElementById('signConfirmLabel').textContent = 'Xác nhận ký thay cho thành viên ' + memberName + ' trên Bản thỏa thuận phòng ' + roomName + '.';
+      document.getElementById('btnSubmitSignModal').textContent = 'Lưu chữ ký thay';
+      clearDrawCanvas(); switchSigTab('DRAW');
+      document.getElementById('signStudentSummary').innerHTML = `
+        <div><b>Phòng KTX:</b> ${esc(roomName)}</div>
+        <div><b>Thành viên được ký thay:</b> <span class="font-bold text-blue-900">${esc(memberName)}</span> (${esc(memberCccd)})</div>
+      `;
+      document.getElementById('sigPreviewFullName').textContent = memberName;
+      openModal('signModal');
+    }
+
+    async function initAgreementSignMode(changeId, cccd, sigToken, idx = '') {
+      STATE.activeDirectAgreementParams = { changeId, cccd, sigToken, idx };
+      document.getElementById('loginView').classList.add('hidden');
+      document.getElementById('appView').classList.add('hidden');
+      document.getElementById('directSignView').classList.remove('hidden');
+      try {
+        showLoading('Đang tải Bản thỏa thuận thay chủ hộ...');
+        const res = await runGAS('apiGetAgreementSignInfo', changeId, cccd, sigToken, idx);
+        if (!res || !res.ok) {
+          document.getElementById('directSignBody').innerHTML = `<div class="p-6 text-center text-rose-600 font-semibold">${esc(res ? res.message : 'Liên kết không hợp lệ.')}</div>`;
+          return;
+        }
+        STATE.config = res.config || {};
+        document.getElementById('dsUnitTitle').textContent = STATE.config.TEN_DON_VI || 'Ký túc xá Trường Đại học Sư phạm Thành phố Hồ Chí Minh';
+        const it = res.item;
+        const me = it.Me;
+        STATE.activeAgreementSign = { it, me };
+        const isDone = it.Status === 'THAY_DOI_THANH_CONG';
+        const hasSigned = Boolean(me.SignedAt || me.SignatureDataUrl);
+
+        document.getElementById('directSignBody').innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200">
+            <div>
+              <div class="font-extrabold text-base text-slate-900">Bản thỏa thuận thay chủ hộ — Phòng ${esc(it.RoomName)}</div>
+              <div class="text-xs text-slate-500">Mã hồ sơ: ${esc(it.ChangeId)}</div>
+            </div>
+            <span class="px-3 py-1 rounded-full text-xs font-bold ${isDone ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
+              ${isDone ? 'Thay đổi chủ hộ thành công' : (hasSigned ? 'Bạn đã ký xác nhận' : 'Chờ bạn ký xác nhận')}
+            </span>
+          </div>
+          <div class="bg-blue-50/80 border border-blue-200 rounded-2xl p-4 space-y-1.5 text-sm">
+            <div><b>Thành viên ký tên:</b> ${esc(me.FullName)} (${esc(me.Cccd)})</div>
+            <div><b>Chủ hộ cũ:</b> ${esc(it.OldHeadName || '-')} → <b class="text-emerald-700">Chủ hộ mới:</b> ${esc(it.NewHeadName)}</div>
+          </div>
+          <div class="text-xs space-y-1 bg-slate-50 border border-slate-200 rounded-2xl p-3">
+            <div class="font-bold text-slate-700 mb-1">Tiến độ ký của thành viên phòng ${esc(it.RoomName)}:</div>
+            ${(it.Members || []).map((m, i) => `
+              <div class="flex justify-between py-1 border-b border-slate-100 last:border-0">
+                <span>${i + 1}. <b>${esc(m.FullName)}</b> (${esc(m.Role || 'Bạn')})</span>
+                <span class="${m.SignedAt ? 'text-emerald-700 font-bold' : 'text-slate-400'}">${m.SignedAt ? ('Đã ký (' + esc(m.SignedAt) + ')') : 'Chưa ký'}</span>
+              </div>
+            `).join('')}
+          </div>
+          ${me.SignatureDataUrl ? `
+            <div class="flex items-center gap-3 bg-slate-50 border rounded-2xl p-3">
+              <img src="${me.SignatureDataUrl}" alt="Chữ ký của bạn" class="h-14 w-32 object-contain checkerboard rounded-xl border bg-white p-1" />
+              <div class="text-xs text-slate-600"><b>Chữ ký của bạn</b><br/>Đã ký lúc: ${esc(me.SignedAt || '-')}</div>
+            </div>
+          ` : ''}
+          <div class="flex flex-wrap gap-2 pt-2">
+            ${!isDone ? `<button type="button" onclick="openAgreementSignModal()" class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-bold">${hasSigned ? 'Ký lại chữ ký thỏa thuận' : 'Ký Bản thỏa thuận ngay'}</button>` : ''}
+          </div>
+        `;
+      } catch (err) {
+        document.getElementById('directSignBody').innerHTML = `<div class="p-6 text-center text-rose-600">${esc(err.message)}</div>`;
+      } finally { hideLoading(); }
+    }
+
+    function openAgreementSignModal() {
+      const data = STATE.activeAgreementSign;
+      if (!data) return;
+      const { it, me } = data;
+      STATE.activeSignReg = { FullName: me.FullName, Cccd: me.Cccd, Room: it.RoomName };
+      STATE.signModalMode = 'AGREEMENT_SIGN';
+      STATE.uploadedImageObj = null;
+      document.getElementById('sigFileInput').value = '';
+      document.getElementById('signModalTitle').textContent = 'Ký xác nhận Bản thỏa thuận thay chủ hộ';
+      document.getElementById('adminAutoApproveWrap').classList.add('hidden');
+      document.getElementById('chkConfirmInfo').checked = false;
+      document.getElementById('signConfirmLabel').textContent =
+        'Tôi đồng ý nội dung Bản thỏa thuận thay đổi chủ hộ phòng ' + it.RoomName + ' từ ' + (it.OldHeadName || '-') + ' sang ' + it.NewHeadName + '.';
+      document.getElementById('btnSubmitSignModal').textContent = 'Lưu chữ ký thỏa thuận';
+      clearDrawCanvas(); switchSigTab('DRAW');
+      document.getElementById('signStudentSummary').innerHTML = `
+        <div><b>Phòng KTX:</b> <span class="font-bold text-blue-800">${esc(it.RoomName)}</span></div>
+        <div><b>Thành viên ký:</b> ${esc(me.FullName)} • <b>CCCD:</b> ${esc(me.Cccd)}</div>
+        <div><b>Chủ hộ cũ:</b> ${esc(it.OldHeadName || '-')} → <b>Chủ hộ mới:</b> ${esc(it.NewHeadName)}</div>
+      `;
+      document.getElementById('sigPreviewFullName').textContent = me.FullName;
+      if (me.SignatureDataUrl) setSignaturePreview(me.SignatureDataUrl);
+      openModal('signModal');
+    }
+
+    function lookupNewHeadByMssv(showWarn = false) {
+      const q = document.getElementById('hcNewMssv').value.trim().toLowerCase();
+      const infoBox = document.getElementById('hcNewHeadInfo');
+      if (!q) {
+        infoBox.innerHTML = '<div class="text-slate-400">Nhập MSSV để tự động hiển thị họ tên, ngày sinh, CCCD...</div>';
+        return null;
+      }
+      const stu = (STATE.students || []).find(s =>
+        String(s.Mssv || '').trim().toLowerCase() === q ||
+        String(s.Cccd || '').replace(/[^0-9]/g, '') === q.replace(/[^0-9]/g, '')
+      );
+      if (!stu) {
+        infoBox.innerHTML = '<div class="text-amber-700 font-medium">Chưa tìm thấy sinh viên có MSSV "' + esc(q) + '".</div>';
+        if (showWarn) toast('Không tìm thấy sinh viên theo MSSV này.', 'warn');
+        return null;
+      }
+      infoBox.innerHTML = `
+        <div><b>Họ và tên:</b> <span class="text-blue-900 font-bold">${esc(stu.FullName)}</span></div>
+        <div><b>Ngày sinh:</b> ${esc(stu.Dob || '-')} • <b>Giới tính:</b> ${esc(stu.Gender || '-')}</div>
+        <div><b>Số CCCD:</b> <span class="font-mono font-semibold">${esc(stu.Cccd || '-')}</span></div>
+        <div><b>Phòng hiện tại:</b> <span class="font-bold text-emerald-700">${esc(stu.Room || 'Chưa gán')}</span></div>
+      `;
+      if (stu.Room) {
+        document.getElementById('hcRoomName').value = stu.Room;
+        syncOldHeadFromRoomInput();
+      }
+      return stu;
+    }
+
+    function syncOldHeadFromRoomInput() {
+      const rName = document.getElementById('hcRoomName').value.trim();
+      const rKey = rName.toUpperCase().replace(/\s+/g, '');
+      const rm = (STATE.rooms || []).find(r => String(r.RoomName || '').trim().toUpperCase().replace(/\s+/g, '') === rKey);
+      let oldName = '', oldDob = '', oldCccd = '';
+      if (rm) {
+        oldName = rm.HeadFullName || '';
+        oldDob = rm.HeadDob || '';
+        oldCccd = rm.HeadCccd || '';
+        document.getElementById('hcOldHeadName').value = oldName;
+        document.getElementById('hcOldHeadDob').value = oldDob;
+        document.getElementById('hcOldHeadCccd').value = oldCccd;
+      }
+      const pool = [];
+      const seen = {};
+      if (oldName) {
+        const oc = oldCccd.replace(/[^0-9]/g, '');
+        const matchOld = (STATE.students || []).find(s => oc && String(s.Cccd || '').replace(/[^0-9]/g, '') === oc);
+        pool.push({ FullName: oldName, Dob: oldDob, Cccd: oc, Role: 'Chủ hộ', Email: matchOld ? (matchOld.Email || '') : '', checked: true });
+        if (oc) seen[oc] = true;
+      }
+      (STATE.students || []).filter(s => String(s.Room || '').trim().toUpperCase().replace(/\s+/g, '') === rKey).forEach(s => {
+        const c = String(s.Cccd || '').replace(/[^0-9]/g, '');
+        if (c && seen[c]) return;
+        if (c) seen[c] = true;
+        pool.push({ FullName: s.FullName, Dob: s.Dob || '', Cccd: c, Role: 'Bạn', Email: s.Email || '', checked: true });
+      });
+      STATE.hcMembersPool = pool;
+      renderHcMembersChecklist();
+    }
+
+    function addExtraMemberToAgreement() {
+      const q = document.getElementById('hcAddExtraMssv').value.trim().toLowerCase();
+      if (!q) return;
+      const stu = (STATE.students || []).find(s =>
+        String(s.Mssv || '').trim().toLowerCase() === q ||
+        String(s.Cccd || '').replace(/[^0-9]/g, '') === q.replace(/[^0-9]/g, '')
+      );
+      if (!stu) { toast('Không tìm thấy sinh viên với MSSV/CCCD này.', 'warn'); return; }
+      const c = String(stu.Cccd || '').replace(/[^0-9]/g, '');
+      const exist = STATE.hcMembersPool.find(m => c && m.Cccd === c);
+      if (exist) exist.checked = true;
+      else STATE.hcMembersPool.push({ FullName: stu.FullName, Dob: stu.Dob || '', Cccd: c, Role: 'Bạn', Email: stu.Email || '', checked: true });
+      document.getElementById('hcAddExtraMssv').value = '';
+      renderHcMembersChecklist();
+    }
+
+    function toggleHcMemberCheck(idx, checked) {
+      if (STATE.hcMembersPool[idx]) STATE.hcMembersPool[idx].checked = checked;
+    }
+
+    function renderHcMembersChecklist() {
+      const box = document.getElementById('hcMembersPreview');
+      if (!STATE.hcMembersPool || STATE.hcMembersPool.length === 0) {
+        box.innerHTML = '<div class="text-slate-400">Chưa có thành viên nào. Nhập Phòng hoặc thêm bằng MSSV ở trên.</div>';
+        return;
+      }
+      box.innerHTML = STATE.hcMembersPool.map((m, idx) => `
+        <label class="flex items-center justify-between gap-2 py-0.5 cursor-pointer hover:bg-slate-50 rounded px-1">
+          <span class="flex items-center gap-1.5">
+            <input type="checkbox" ${m.checked ? 'checked' : ''} onchange="toggleHcMemberCheck(${idx}, this.checked)" />
+            <span><b>${esc(m.FullName)}</b> (${esc(m.Cccd || '-')})</span>
+          </span>
+          <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold">${esc(m.Role)}</span>
+        </label>
+      `).join('');
+    }
+
+    async function submitCreateHeadChange() {
+      const newMssv = document.getElementById('hcNewMssv').value.trim();
+      const roomName = document.getElementById('hcRoomName').value.trim();
+      const oldHeadName = document.getElementById('hcOldHeadName').value.trim();
+      const oldHeadDob = document.getElementById('hcOldHeadDob').value.trim();
+      const oldHeadCccd = document.getElementById('hcOldHeadCccd').value.trim();
+      const meetingDateTime = document.getElementById('hcMeetingTime').value.trim();
+      if (!newMssv) { toast('Vui lòng nhập MSSV chủ hộ mới.', 'warn'); return; }
+      if (!roomName) { toast('Vui lòng nhập Phòng KTX.', 'warn'); return; }
+      const selectedMembers = (STATE.hcMembersPool || []).filter(m => m.checked).map(m => ({
+        FullName: m.FullName, Dob: m.Dob, Cccd: m.Cccd, Role: m.Role, Email: m.Email || ''
+      }));
+      try {
+        showLoading('Đang tạo CT01, Bản thỏa thuận (Word/PDF) và gửi mail ký thành viên...');
+        const res = await runGAS('apiCreateHeadChange', STATE.token, {
+          newMssv, roomName, oldHeadName, oldHeadDob, oldHeadCccd, meetingDateTime, members: selectedMembers
+        });
+        toast(res.message);
+        if (res.ct01WordUrl) {
+          document.getElementById('hcLatestResult').innerHTML = `
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="text-amber-700 font-bold">Đã xuất:</span>
+              <a href="${esc(res.ct01WordUrl)}" target="_blank" class="px-2.5 py-1 bg-blue-600 text-white rounded-lg font-bold">CT01 Word</a>
+              <a href="${esc(res.ct01PdfUrl)}" target="_blank" class="px-2.5 py-1 bg-rose-600 text-white rounded-lg font-bold">CT01 PDF</a>
+              <a href="${esc(res.agreementWordUrl)}" target="_blank" class="px-2.5 py-1 bg-violet-600 text-white rounded-lg font-bold">Thỏa thuận Word</a>
+              <a href="${esc(res.agreementPdfUrl)}" target="_blank" class="px-2.5 py-1 bg-purple-600 text-white rounded-lg font-bold">Thỏa thuận PDF</a>
+            </div>
+          `;
+        }
+        loadHeadChanges();
+      } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+    }
+
+    async function loadHeadChanges() {
+      try {
+        const res = await runGAS('apiGetHeadChanges', STATE.token);
+        const items = res.items || [];
+        const box = document.getElementById('headChangesList');
+        const isAdmin = STATE.user && STATE.user.role === 'ADMIN';
+        if (items.length === 0) {
+          box.innerHTML = '<div class="text-center text-slate-400 text-sm py-6">Chưa có hồ sơ thay chủ hộ nào được tạo.</div>';
+          return;
+        }
+        box.innerHTML = items.map(it => {
+          let members = [];
+          try { members = JSON.parse(it.MembersJson || '[]'); } catch (e) {}
+          const signedCount = members.filter(m => m.SignedAt || m.SignatureDataUrl).length;
+          const st = it.Status || 'CHO_DUYET';
+          const isDone = st === 'THAY_DOI_THANH_CONG';
+          const isSentDvc = st === 'DA_GUI_DVC';
+          const stBadge = isDone
+            ? '<span class="text-xs px-2.5 py-0.5 rounded-full font-bold bg-emerald-100 text-emerald-800">Thay đổi chủ hộ thành công</span>'
+            : (isSentDvc
+              ? '<span class="text-xs px-2.5 py-0.5 rounded-full font-bold bg-blue-100 text-blue-800">Đã gửi hồ sơ dịch vụ công</span>'
+              : `<span class="text-xs px-2.5 py-0.5 rounded-full font-bold bg-amber-100 text-amber-800">Chờ Admin duyệt • Đã ký ${signedCount}/${members.length} TV</span>`);
+          return `
+            <div class="border border-slate-200 rounded-2xl p-4 space-y-3">
+              <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="font-extrabold text-slate-900">Phòng ${esc(it.RoomName)}</span>
+                    <span class="text-xs px-2 py-0.5 bg-blue-50 text-blue-800 rounded font-mono font-bold">${esc(it.ChangeId)}</span>
+                    ${stBadge}
+                    <span class="text-xs text-slate-500">${esc(it.CreatedAt)}</span>
+                  </div>
+                  <div class="text-xs text-slate-600 mt-1">
+                    Chủ hộ cũ: <b>${esc(it.OldHeadName || '-')}</b> → Chủ hộ mới: <b class="text-emerald-700">${esc(it.NewHeadName)}</b> (MSSV: ${esc(it.NewHeadMssv || '-')} • CCCD: ${esc(it.NewHeadCccd)})
+                  </div>
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  ${it.Ct01WordUrl ? `<a href="${esc(it.Ct01WordUrl)}" target="_blank" class="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold">CT01 Word</a>` : ''}
+                  ${it.Ct01PdfUrl ? `<a href="${esc(it.Ct01PdfUrl)}" target="_blank" class="px-2.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold">CT01 PDF</a>` : ''}
+                  ${it.AgreementWordUrl ? `<a href="${esc(it.AgreementWordUrl)}" target="_blank" class="px-2.5 py-1.5 bg-violet-600 hover:bg-violet-700 text-white rounded-xl text-xs font-bold">Thỏa thuận Word</a>` : ''}
+                  ${it.AgreementPdfUrl ? `<a href="${esc(it.AgreementPdfUrl)}" target="_blank" class="px-2.5 py-1.5 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-bold">Thỏa thuận PDF</a>` : ''}
+                  ${!isDone ? `<button type="button" onclick="sendAgreementEmailsUI('${it.ChangeId}')" class="px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold">Gửi mail ký</button>` : ''}
+                  ${isAdmin && !isDone ? `<button type="button" onclick="regenerateHeadChangeUI('${it.ChangeId}')" class="px-2.5 py-1.5 bg-slate-700 hover:bg-slate-800 text-white rounded-xl text-xs font-bold">Xuất lại</button>` : ''}
+                  ${isAdmin && !isSentDvc && !isDone ? `<button type="button" onclick="updateHeadChangeStatusUI('${it.ChangeId}', 'DA_GUI_DVC', '${esc(it.RoomName)}')" class="px-2.5 py-1.5 bg-sky-600 hover:bg-sky-700 text-white rounded-xl text-xs font-bold">Đã gửi DVC</button>` : ''}
+                  ${isAdmin && !isDone ? `<button type="button" onclick="updateHeadChangeStatusUI('${it.ChangeId}', 'THAY_DOI_THANH_CONG', '${esc(it.RoomName)}')" class="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold">Duyệt thành công</button>` : ''}
+                  ${isAdmin ? `<button type="button" onclick="deleteHeadChangeUI('${it.ChangeId}')" class="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-xl text-xs font-bold">Xóa</button>` : ''}
+                </div>
+              </div>
+              <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2 text-xs">
+                ${members.map(m => {
+                  const mSigned = Boolean(m.SignedAt || m.SignatureDataUrl);
+                  return `
+                    <div class="flex items-center justify-between gap-2 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5">
+                      <div>
+                        <div class="font-bold text-slate-800">${esc(m.FullName)} <span class="text-[10px] text-slate-500">(${esc(m.Role || 'Bạn')})</span></div>
+                        <div class="text-[11px] ${mSigned ? 'text-emerald-700 font-semibold' : 'text-slate-400'}">${mSigned ? ('Đã ký: ' + esc(m.SignedAt)) : 'Chưa ký'}</div>
+                      </div>
+                      ${isAdmin && !isDone ? `<button type="button" onclick="openAdminProxyAgreementSignModal('${it.ChangeId}', '${esc(m.Cccd)}', '${esc(m.FullName)}', '${esc(it.RoomName)}')" class="px-2 py-1 bg-amber-100 hover:bg-amber-200 text-amber-900 rounded-lg font-bold text-[11px] shrink-0">${mSigned ? 'Ký lại thay' : 'Ký thay'}</button>` : ''}
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          `;
+        }).join('');
+      } catch (err) { toast(err.message, 'error'); }
+    }
+
+    async function sendAgreementEmailsUI(id) {
+      try {
+        showLoading('Đang gửi email mời ký Bản thỏa thuận...');
+        const res = await runGAS('apiSendAgreementEmails', STATE.token, id);
+        toast(res.message);
+      } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+    }
+
+    async function regenerateHeadChangeUI(id) {
+      try {
+        showLoading('Đang xuất lại CT01 & Bản thỏa thuận...');
+        const res = await runGAS('apiRegenerateHeadChangeFiles', STATE.token, id);
+        toast(res.message);
+        loadHeadChanges();
+      } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+    }
+
+    async function updateHeadChangeStatusUI(id, newStatus, roomName) {
+      const label = newStatus === 'DA_GUI_DVC' ? 'Đã gửi hồ sơ dịch vụ công' : 'Thay đổi chủ hộ thành công';
+      const ok = await uiConfirm('Xác nhận chuyển hồ sơ phòng ' + roomName + ' sang trạng thái "' + label + '"? Hệ thống sẽ gửi email thông báo cho chủ hộ cũ và chủ hộ mới.', 'Cập nhật trạng thái Thay chủ hộ', 'Xác nhận');
+      if (!ok) return;
+      try {
+        showLoading('Đang cập nhật trạng thái & gửi email...');
+        const res = await runGAS('apiUpdateHeadChangeStatus', STATE.token, id, newStatus);
+        toast(res.message);
+        loadHeadChanges();
+        if (newStatus === 'THAY_DOI_THANH_CONG') loadRooms();
+      } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+    }
+
+    async function deleteHeadChangeUI(id) {
+      const ok = await uiConfirm('Xác nhận xóa hồ sơ thay chủ hộ này?', 'Xóa hồ sơ thay chủ hộ', 'Xóa', true);
+      if (!ok) return;
+      try {
+        showLoading('Đang xóa...');
+        const res = await runGAS('apiDeleteHeadChange', STATE.token, id);
+        toast(res.message);
+        loadHeadChanges();
+      } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+    }
+
+    // =========================================================================
+    // LÀM MỚI DỮ LIỆU THỦ CÔNG & TỰ ĐỘNG MỖI 5 PHÚT
+    // =========================================================================
+    let AUTO_REFRESH_TIMER = null;
+
+    function startAutoRefreshTimer() {
+      stopAutoRefreshTimer();
+      AUTO_REFRESH_TIMER = setInterval(() => {
+        if (!STATE.token || !STATE.user) return;
+        const anyModalOpen = Array.from(document.querySelectorAll('.fixed.inset-0')).some(el => !el.classList.contains('hidden'));
+        if (anyModalOpen) return;
+        refreshAllCurrentData(false);
+      }, 5 * 60 * 1000);
+    }
+
+    function stopAutoRefreshTimer() {
+      if (AUTO_REFRESH_TIMER) {
+        clearInterval(AUTO_REFRESH_TIMER);
+        AUTO_REFRESH_TIMER = null;
+      }
+    }
+
+    async function refreshAllCurrentData(isManual = false) {
+      if (!STATE.token || !STATE.user) return;
+      const tabId = STATE.activeTabId || '';
+      try {
+        if (isManual) showLoading('Đang làm mới dữ liệu...');
+        if (tabId === 'student-portal') await loadStudentPortal();
+        else if (tabId === 'review') { await loadRoomList(); await loadBatches(); await loadRegistrations(); }
+        else if (tabId === 'batches') { await loadRoomList(); await loadStudents(); await loadRooms(); await loadBatches(); }
+        else if (tabId === 'extend') { await loadRoomList(); await loadStudents(); await loadRooms(); await loadBatches(); renderExtendStudentPicker(); renderExtendRoomPicker(); renderExtendBatchesList(); }
+        else if (tabId === 'delete-temp') { await loadRoomList(); await loadStudents(); await loadRooms(); await loadBatches(); renderDeleteTempStudentPicker(); renderDeleteTempRoomPicker(); renderDeleteTempBatchesList(); }
+        else if (tabId === 'rooms') { await loadRoomList(); await loadStudents(); await loadRooms(); }
+        else if (tabId === 'change-head') { await loadRoomList(); await loadStudents(); await loadRooms(); await loadHeadChanges(); }
+        else if (tabId === 'students') { await loadRoomList(); await loadStudents(); }
+        else if (tabId === 'users') await loadUsers();
+        else if (tabId === 'config') { await loadSecurityStatus(); await loadConfig(); await loadLogs(); }
+
+        const nowHm = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+        const btn = document.getElementById('btnHeaderRefresh');
+        if (btn) btn.title = 'Đã làm mới lúc ' + nowHm + ' (tự động mỗi 5 phút)';
+        if (isManual) toast('Đã cập nhật dữ liệu mới nhất (' + nowHm + ')');
+      } catch (err) {
+        if (isManual) toast(err.message, 'error');
+      } finally {
+        if (isManual) hideLoading();
+      }
+    }
+
+    // =========================================================================
+    // GIA HẠN TẠM TRÚ
+    // =========================================================================
+    STATE.extendMode = 'EXTEND_SINGLE';
+    STATE.extSelectedStudentIds = new Set();
+    STATE.extSelectedRoomNames = new Set();
+
+    function switchExtendMode(mode) {
+      STATE.extendMode = mode;
+      const isSingle = mode === 'EXTEND_SINGLE';
+      document.getElementById('extPanel-SINGLE').classList.toggle('hidden', !isSingle);
+      document.getElementById('extPanel-ROOM').classList.toggle('hidden', isSingle);
+      document.getElementById('extModeBtn-SINGLE').className = isSingle ? 'px-3 py-1.5 rounded-lg bg-blue-700 text-white' : 'px-3 py-1.5 rounded-lg text-slate-700 hover:bg-white';
+      document.getElementById('extModeBtn-ROOM').className = !isSingle ? 'px-3 py-1.5 rounded-lg bg-blue-700 text-white' : 'px-3 py-1.5 rounded-lg text-slate-700 hover:bg-white';
+    }
+
+    function renderExtendStudentPicker() {
+      const q = (document.getElementById('extStuSearch')?.value || '').trim().toLowerCase();
+      const grid = document.getElementById('extStuGrid');
+      if (!grid) return;
+      const list = (STATE.students || []).filter(s =>
+        !q || (s.Mssv || '').toLowerCase().includes(q) || (s.FullName || '').toLowerCase().includes(q) ||
+        (s.Cccd || '').includes(q) || (s.Room || '').toLowerCase().includes(q)
+      ).slice(0, 90);
+      if (list.length === 0) {
+        grid.innerHTML = '<div class="col-span-full text-xs text-slate-400 py-4 text-center">Không tìm thấy sinh viên phù hợp.</div>';
+        return;
+      }
+      grid.innerHTML = list.map(s => {
+        const checked = STATE.extSelectedStudentIds.has(s.StudentId);
+        return `
+          <label class="border rounded-xl p-2.5 cursor-pointer flex items-start gap-2 text-xs ${checked ? 'bg-blue-50 border-blue-400' : 'bg-white border-slate-200 hover:bg-slate-50'}">
+            <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleExtStu('${s.StudentId}', this.checked)" class="mt-0.5" />
+            <div class="min-w-0">
+              <div class="font-bold text-slate-900 truncate">${esc(s.FullName)}</div>
+              <div class="text-[11px] text-slate-500">MSSV: ${esc(s.Mssv || '-')} • Phòng: <b>${esc(s.Room || '-')}</b></div>
+              ${s.TempResStatus ? `<div class="text-[10px] text-emerald-700 truncate">${esc(s.TempResStatus)}${s.TempResExpiry ? (' (' + esc(s.TempResExpiry) + ')') : ''}</div>` : ''}
+            </div>
+          </label>
+        `;
+      }).join('');
+      document.getElementById('extStuCount').textContent = 'Đã chọn: ' + STATE.extSelectedStudentIds.size + ' sinh viên';
+    }
+
+    function toggleExtStu(id, checked) {
+      if (checked) STATE.extSelectedStudentIds.add(id);
+      else STATE.extSelectedStudentIds.delete(id);
+      renderExtendStudentPicker();
+    }
+
+    function renderExtendRoomPicker() {
+      const q = (document.getElementById('extRoomSearch')?.value || '').trim().toLowerCase();
+      const grid = document.getElementById('extRoomGrid');
+      if (!grid) return;
+      const roomMap = {};
+      (STATE.rooms || []).forEach(r => {
+        const k = r.RoomName.trim().toUpperCase();
+        roomMap[k] = { name: r.RoomName.trim(), head: r.HeadFullName || '', count: 0 };
+      });
+      (STATE.students || []).forEach(s => {
+        if (!s.Room) return;
+        const k = s.Room.trim().toUpperCase();
+        if (!roomMap[k]) roomMap[k] = { name: s.Room.trim(), head: '', count: 0 };
+        roomMap[k].count++;
+      });
+      const list = Object.values(roomMap)
+        .filter(r => r.count > 0 && (!q || r.name.toLowerCase().includes(q) || r.head.toLowerCase().includes(q)))
+        .sort((a, b) => a.name.localeCompare(b.name));
+      if (list.length === 0) {
+        grid.innerHTML = '<div class="col-span-full text-xs text-slate-400 py-4 text-center">Không có phòng ở nào có sinh viên.</div>';
+        return;
+      }
+      grid.innerHTML = list.map(r => {
+        const checked = STATE.extSelectedRoomNames.has(r.name);
+        return `
+          <label class="border rounded-xl p-2.5 cursor-pointer flex items-start gap-2 text-xs ${checked ? 'bg-blue-50 border-blue-400' : 'bg-white border-slate-200 hover:bg-slate-50'}">
+            <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleExtRoom('${esc(r.name)}', this.checked)" class="mt-0.5" />
+            <div>
+              <div class="font-bold text-slate-900">Phòng ${esc(r.name)}</div>
+              <div class="text-[11px] text-slate-500">${r.count} SV${r.head ? ' • CH: ' + esc(r.head) : ''}</div>
+            </div>
+          </label>
+        `;
+      }).join('');
+      document.getElementById('extRoomCount').textContent = 'Đã chọn: ' + STATE.extSelectedRoomNames.size + ' phòng';
+    }
+
+    function toggleExtRoom(name, checked) {
+      if (checked) STATE.extSelectedRoomNames.add(name);
+      else STATE.extSelectedRoomNames.delete(name);
+      renderExtendRoomPicker();
+    }
+
+    async function submitCreateExtensionBatch() {
+      const mode = STATE.extendMode;
+      const batchName = document.getElementById('extBatchName').value.trim();
+      const regType = document.getElementById('extRegType').value;
+      const extendExpiry = document.getElementById('extExpiryDate').value.trim();
+      const studentIds = Array.from(STATE.extSelectedStudentIds);
+      const roomNames = Array.from(STATE.extSelectedRoomNames);
+
+      if (mode === 'EXTEND_SINGLE' && studentIds.length === 0) { toast('Vui lòng chọn ít nhất 1 sinh viên để gia hạn.', 'warn'); return; }
+      if (mode === 'EXTEND_ROOM' && roomNames.length === 0) { toast('Vui lòng chọn ít nhất 1 phòng ở để gia hạn.', 'warn'); return; }
+
+      try {
+        showLoading('Đang tạo & xuất CT01 + Công văn Gia hạn tạm trú...');
+        const res = await runGAS('apiCreateExtensionBatch', STATE.token, {
+          mode, batchName, regType, extendExpiry, studentIds, roomNames
+        });
+        toast(res.message);
+        STATE.extSelectedStudentIds.clear();
+        STATE.extSelectedRoomNames.clear();
+        document.getElementById('extBatchName').value = '';
+        if (res.wordUrl) {
+          document.getElementById('extLatestResult').innerHTML = `
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="text-emerald-700 font-bold">Đã xuất xong:</span>
+              <a href="${esc(res.wordUrl)}" target="_blank" class="px-2.5 py-1 bg-blue-600 text-white rounded-lg font-bold">CT01 Word</a>
+              <a href="${esc(res.pdfZipUrl)}" target="_blank" class="px-2.5 py-1 bg-rose-600 text-white rounded-lg font-bold">CT01 ZIP PDF</a>
+              <a href="${esc(res.cvWordUrl)}" target="_blank" class="px-2.5 py-1 bg-violet-600 text-white rounded-lg font-bold">CV Word</a>
+              <a href="${esc(res.cvPdfUrl)}" target="_blank" class="px-2.5 py-1 bg-purple-600 text-white rounded-lg font-bold">CV PDF</a>
+            </div>
+          `;
+        }
+        renderExtendStudentPicker();
+        renderExtendRoomPicker();
+        loadBatches().then(renderExtendBatchesList);
+      } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+    }
+
+    function renderExtendBatchesList() {
+      const box = document.getElementById('extendBatchesList');
+      if (!box) return;
+      const isAdmin = STATE.user && STATE.user.role === 'ADMIN';
+      const list = (STATE.batches || []).filter(b =>
+        b.BatchMode === 'EXTEND_SINGLE' || b.BatchMode === 'EXTEND_ROOM' || String(b.Note || '').indexOf('[GIA HẠN]') > -1
+      );
+      if (list.length === 0) {
+        box.innerHTML = '<div class="text-center text-slate-400 text-sm py-6">Chưa có đợt Gia hạn tạm trú nào.</div>';
+        return;
+      }
+      box.innerHTML = list.map(b => `
+        <div class="border border-slate-200 rounded-2xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="font-extrabold text-slate-900">${esc(b.BatchName)}</span>
+              <span class="text-xs px-2 py-0.5 bg-blue-50 text-blue-800 rounded font-mono font-bold">${esc(b.BatchId)}</span>
+              <span class="text-xs text-slate-500">${esc(b.CreatedAt)} • ${b.TotalStudents} SV</span>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button type="button" onclick="printBatchDirectUI('${b.BatchId}')" class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-bold">In CT01</button>
+            ${b.WordUrl ? `<a href="${esc(b.WordUrl)}" target="_blank" class="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold">Word (.docx)</a>` : ''}
+            ${b.PdfZipUrl ? `<a href="${esc(b.PdfZipUrl)}" target="_blank" class="px-2.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold">ZIP PDF</a>` : ''}
+            ${b.CvWordUrl ? `<a href="${esc(b.CvWordUrl)}" target="_blank" class="px-2.5 py-1.5 bg-violet-600 hover:bg-violet-700 text-white rounded-xl text-xs font-bold">CV Word</a>` : ''}
+            ${b.CvPdfUrl ? `<a href="${esc(b.CvPdfUrl)}" target="_blank" class="px-2.5 py-1.5 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-bold">CV PDF</a>` : ''}
+            ${(b.Stats && (b.Stats.choKy + b.Stats.thuHoi + b.Stats.boSung) > 0) ? `<button type="button" onclick="sendBatchReminderUI('${b.BatchId}', '${esc(b.BatchName)}')" class="px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold">Nhắc ký (${b.Stats.choKy + b.Stats.thuHoi + b.Stats.boSung})</button>` : ''}
+            <button type="button" onclick="openBatchReviewAndSign('${b.BatchId}')" class="px-2.5 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-bold">${isAdmin ? 'Xem DS / Ký thay' : 'Xem DS'}</button>
+            ${isAdmin ? `<button type="button" onclick="openExportModal('${b.BatchId}', '${esc(b.BatchName)}')" class="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold">Xuất lại</button>` : ''}
+            ${isAdmin ? `<button type="button" onclick="deleteBatch('${b.BatchId}').then(renderExtendBatchesList)" class="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-xl text-xs font-bold">Xóa</button>` : ''}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // =========================================================================
+    // XÓA TẠM TRÚ SINH VIÊN RA TRƯỜNG
+    // =========================================================================
+    STATE.deleteTempMode = 'DELETE_SINGLE';
+    STATE.dtSelectedStudentIds = new Set();
+    STATE.dtSelectedRoomNames = new Set();
+    STATE.dtManualStudents = [];
+    STATE.dtPastedMatchedMssv = [];
+    STATE.dtExcelRows = [];
+
+    function getGraduatingPrefix() {
+      return String((STATE.config && STATE.config.GRADUATING_MSSV_PREFIX) || '49').trim();
+    }
+
+    function switchDeleteTempMode(mode) {
+      STATE.deleteTempMode = mode;
+      const map = {
+        DELETE_SINGLE: ['dtPanel-SINGLE', 'dtModeBtn-SINGLE'],
+        DELETE_ROOM: ['dtPanel-ROOM', 'dtModeBtn-ROOM'],
+        DELETE_PASTE: ['dtPanel-PASTE', 'dtModeBtn-PASTE'],
+        DELETE_EXCEL: ['dtPanel-EXCEL', 'dtModeBtn-EXCEL'],
+        DELETE_MANUAL: ['dtPanel-MANUAL', 'dtModeBtn-MANUAL']
+      };
+      Object.keys(map).forEach(k => {
+        const active = k === mode;
+        document.getElementById(map[k][0]).classList.toggle('hidden', !active);
+        document.getElementById(map[k][1]).className = active
+          ? 'px-3 py-1.5 rounded-lg bg-rose-700 text-white'
+          : 'px-3 py-1.5 rounded-lg text-slate-700 hover:bg-white';
+      });
+    }
+
+    function previewDeleteTempPasteMssv() {
+      const raw = (document.getElementById('dtPasteInput')?.value || '').trim();
+      const codes = raw ? raw.split(/[\s,;]+/).map(x => x.trim()).filter(Boolean) : [];
+      const matched = [];
+      const notFound = [];
+      const seen = new Set();
+      codes.forEach(c => {
+        const kl = c.toLowerCase();
+        const kc = c.replace(/[^0-9]/g, '');
+        const s = (STATE.students || []).find(st =>
+          String(st.Mssv || '').trim().toLowerCase() === kl ||
+          (kc && String(st.Cccd || '').replace(/[^0-9]/g, '') === kc)
+        );
+        if (s) {
+          if (!seen.has(s.StudentId)) { seen.add(s.StudentId); matched.push(s); }
+        } else {
+          notFound.push(c);
+        }
+      });
+      STATE.dtPastedMatchedMssv = matched.map(s => s.Mssv || s.Cccd);
+      document.getElementById('dtPasteCount').textContent = 'Khớp: ' + matched.length + ' sinh viên';
+      document.getElementById('dtPasteNotFound').textContent = notFound.length > 0 ? ('Không tìm thấy: ' + notFound.join(', ')) : '';
+      document.getElementById('dtPastePreview').innerHTML = matched.map((s, i) => `
+        <div class="px-3 py-1.5 flex justify-between">
+          <span>${i + 1}. <b>${esc(s.FullName)}</b> (${esc(s.Mssv || '-')})</span>
+          <span class="text-slate-500">Phòng <b>${esc(s.Room || '-')}</b></span>
+        </div>
+      `).join('');
+    }
+
+    function handleDeleteTempExcelUpload(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const wb = XLSX.read(new Uint8Array(ev.target.result), { type: 'array' });
+          const ws = wb.Sheets[wb.SheetNames[0]];
+          const rawRows = XLSX.utils.sheet_to_json(ws, { defval: '' });
+          const parsed = [];
+          rawRows.forEach(r => {
+            const norm = {};
+            Object.keys(r).forEach(k => {
+              const nk = k.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').trim();
+              norm[nk] = r[k];
+            });
+            const pick = (...kws) => {
+              for (const kw of kws) {
+                for (const k of Object.keys(norm)) {
+                  if (k === kw || k.includes(kw)) return String(norm[k] || '').trim();
+                }
+              }
+              return '';
+            };
+            const Mssv = pick('mssv', 'ma sv', 'ma nv', 'ma sinh vien');
+            const FullName = pick('ho va ten', 'ho ten', 'fullname');
+            const Dob = pick('ngay sinh', 'dob');
+            const Gender = pick('gioi tinh', 'gender');
+            const Cccd = pick('so dinh danh', 'cccd', 'cmnd', 'dinh danh').replace(/[^0-9]/g, '');
+            const Phone = pick('so dien thoai', 'dien thoai', 'sdt', 'phone');
+            const Email = pick('email', 'mail');
+            const Room = pick('phong', 'room');
+            if (Mssv || (FullName && Cccd)) {
+              parsed.push({ Mssv, FullName, Dob, Gender, Cccd, Phone, Email, Room });
+            }
+          });
+          STATE.dtExcelRows = parsed;
+          document.getElementById('dtExcelCount').textContent = 'Đã đọc ' + parsed.length + ' dòng hợp lệ từ file ' + file.name;
+          document.getElementById('dtExcelPreview').innerHTML = parsed.slice(0, 50).map((r, i) => `
+            <div class="px-3 py-1.5 flex justify-between">
+              <span>${i + 1}. <b>${esc(r.FullName || r.Mssv)}</b> (${esc(r.Mssv || '-')} • CCCD: ${esc(r.Cccd || '-')})</span>
+              <span class="text-slate-500">Phòng <b>${esc(r.Room || '-')}</b></span>
+            </div>
+          `).join('');
+        } catch (err) { toast('Lỗi đọc file Excel: ' + err.message, 'error'); }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function addManualDeleteTempStudent(silent = false) {
+      const Mssv = document.getElementById('dtManMssv').value.trim();
+      const FullName = document.getElementById('dtManName').value.trim();
+      const Dob = document.getElementById('dtManDob').value.trim();
+      const Gender = document.getElementById('dtManGender').value;
+      const Cccd = document.getElementById('dtManCccd').value.replace(/[^0-9]/g, '').trim();
+      const Room = document.getElementById('dtManRoom').value.trim();
+      const Email = document.getElementById('dtManEmail').value.trim();
+      if (!FullName || !Cccd || !Room) {
+        if (!silent) toast('Vui lòng nhập đầy đủ Họ tên, Số CCCD và Phòng KTX.', 'warn');
+        return false;
+      }
+      STATE.dtManualStudents.push({ Mssv, FullName, Dob, Gender, Cccd, Room, Email });
+      document.getElementById('dtManMssv').value = '';
+      document.getElementById('dtManName').value = '';
+      document.getElementById('dtManDob').value = '';
+      document.getElementById('dtManCccd').value = '';
+      document.getElementById('dtManEmail').value = '';
+      renderManualDeleteTempList();
+      return true;
+    }
+
+    function removeManualDeleteTempStudent(idx) {
+      STATE.dtManualStudents.splice(idx, 1);
+      renderManualDeleteTempList();
+    }
+
+    function renderManualDeleteTempList() {
+      const box = document.getElementById('dtManList');
+      const cnt = document.getElementById('dtManCount');
+      if (cnt) cnt.textContent = 'Danh sách: ' + STATE.dtManualStudents.length + ' sinh viên';
+      if (!box) return;
+      if (STATE.dtManualStudents.length === 0) { box.innerHTML = ''; return; }
+      box.innerHTML = STATE.dtManualStudents.map((m, idx) => `
+        <div class="flex items-center justify-between bg-white border border-slate-200 rounded-xl px-3 py-1.5">
+          <span>${idx + 1}. <b>${esc(m.FullName)}</b> (${esc(m.Mssv || '-')} • CCCD: ${esc(m.Cccd)} • Phòng <b>${esc(m.Room)}</b>)</span>
+          <button type="button" onclick="removeManualDeleteTempStudent(${idx})" class="text-rose-600 hover:underline font-bold">Xóa</button>
+        </div>
+      `).join('');
+    }
+
+    function renderDeleteTempStudentPicker() {
+      const prefix = getGraduatingPrefix();
+      const lbl = document.getElementById('dtPrefixLabel');
+      if (lbl) lbl.textContent = prefix;
+      const q = (document.getElementById('dtStuSearch')?.value || '').trim().toLowerCase();
+      const grid = document.getElementById('dtStuGrid');
+      if (!grid) return;
+      const list = (STATE.students || []).filter(s =>
+        !q || (s.Mssv || '').toLowerCase().includes(q) || (s.FullName || '').toLowerCase().includes(q) ||
+        (s.Cccd || '').includes(q) || (s.Room || '').toLowerCase().includes(q)
+      ).slice(0, 90);
+      if (list.length === 0) {
+        grid.innerHTML = '<div class="col-span-full text-xs text-slate-400 py-4 text-center">Không tìm thấy sinh viên phù hợp.</div>';
+        return;
+      }
+      grid.innerHTML = list.map(s => {
+        const checked = STATE.dtSelectedStudentIds.has(s.StudentId);
+        return `
+          <label class="border rounded-xl p-2.5 cursor-pointer flex items-start gap-2 text-xs ${checked ? 'bg-rose-50 border-rose-400' : 'bg-white border-slate-200 hover:bg-slate-50'}">
+            <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleDtStu('${s.StudentId}', this.checked)" class="mt-0.5" />
+            <div class="min-w-0">
+              <div class="font-bold text-slate-900 truncate">${esc(s.FullName)}</div>
+              <div class="text-[11px] text-slate-500">MSSV: <b>${esc(s.Mssv || '-')}</b> • Phòng: <b>${esc(s.Room || '-')}</b></div>
+            </div>
+          </label>
+        `;
+      }).join('');
+      document.getElementById('dtStuCount').textContent = 'Đã chọn: ' + STATE.dtSelectedStudentIds.size + ' sinh viên';
+    }
+
+    function toggleDtStu(id, checked) {
+      if (checked) STATE.dtSelectedStudentIds.add(id);
+      else STATE.dtSelectedStudentIds.delete(id);
+      renderDeleteTempStudentPicker();
+    }
+
+    function renderDeleteTempRoomPicker() {
+      const prefix = getGraduatingPrefix();
+      const lbl = document.getElementById('dtPrefixLabel');
+      if (lbl) lbl.textContent = prefix;
+      const q = (document.getElementById('dtRoomSearch')?.value || '').trim().toLowerCase();
+      const grid = document.getElementById('dtRoomGrid');
+      if (!grid) return;
+
+      const roomMap = {};
+      (STATE.students || []).forEach(s => {
+        if (!s.Room) return;
+        const m = String(s.Mssv || '').trim();
+        if (prefix && !m.startsWith(prefix)) return;
+        const k = s.Room.trim().toUpperCase();
+        if (!roomMap[k]) roomMap[k] = { name: s.Room.trim(), count: 0, names: [] };
+        roomMap[k].count++;
+        roomMap[k].names.push(s.FullName + ' (' + m + ')');
+      });
+
+      const validRooms = new Set(Object.values(roomMap).map(r => r.name));
+      Array.from(STATE.dtSelectedRoomNames).forEach(rn => { if (!validRooms.has(rn)) STATE.dtSelectedRoomNames.delete(rn); });
+
+      const list = Object.values(roomMap)
+        .filter(r => r.count > 0 && (!q || r.name.toLowerCase().includes(q) || r.names.join(' ').toLowerCase().includes(q)))
+        .sort((a, b) => a.name.localeCompare(b.name));
+
+      if (list.length === 0) {
+        grid.innerHTML = `<div class="col-span-full text-xs text-slate-400 py-4 text-center">Không có phòng nào có sinh viên MSSV bắt đầu bằng "${esc(prefix)}".</div>`;
+        document.getElementById('dtRoomCount').textContent = 'Đã chọn: 0 phòng';
+        return;
+      }
+      grid.innerHTML = list.map(r => {
+        const checked = STATE.dtSelectedRoomNames.has(r.name);
+        return `
+          <label class="border rounded-xl p-2.5 cursor-pointer flex items-start gap-2 text-xs ${checked ? 'bg-rose-50 border-rose-400' : 'bg-white border-slate-200 hover:bg-slate-50'}" title="${esc(r.names.join(', '))}">
+            <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleDtRoom('${esc(r.name)}', this.checked)" class="mt-0.5" />
+            <div>
+              <div class="font-bold text-slate-900">Phòng ${esc(r.name)}</div>
+              <div class="text-[11px] text-rose-700 font-bold">${r.count} SV đầu ${esc(prefix)}</div>
+            </div>
+          </label>
+        `;
+      }).join('');
+      document.getElementById('dtRoomCount').textContent = 'Đã chọn: ' + STATE.dtSelectedRoomNames.size + ' phòng';
+    }
+
+    function toggleDtRoom(name, checked) {
+      if (checked) STATE.dtSelectedRoomNames.add(name);
+      else STATE.dtSelectedRoomNames.delete(name);
+      renderDeleteTempRoomPicker();
+    }
+
+    async function submitCreateDeleteTempBatch() {
+      const mode = STATE.deleteTempMode;
+      const batchName = document.getElementById('dtBatchName').value.trim();
+      const regType = document.getElementById('dtRegType').value;
+      const studentIds = Array.from(STATE.dtSelectedStudentIds);
+      const roomNames = Array.from(STATE.dtSelectedRoomNames);
+
+      if (mode === 'DELETE_MANUAL') {
+        if (document.getElementById('dtManName').value.trim() && document.getElementById('dtManCccd').value.trim()) {
+          addManualDeleteTempStudent(true);
+        }
+        if (STATE.dtManualStudents.length === 0) { toast('Vui lòng nhập ít nhất 1 sinh viên để xóa tạm trú.', 'warn'); return; }
+      }
+      if (mode === 'DELETE_SINGLE' && studentIds.length === 0) { toast('Vui lòng chọn ít nhất 1 sinh viên để xóa tạm trú.', 'warn'); return; }
+      if (mode === 'DELETE_ROOM' && roomNames.length === 0) { toast('Vui lòng chọn ít nhất 1 phòng ở để xóa tạm trú.', 'warn'); return; }
+      if (mode === 'DELETE_PASTE' && STATE.dtPastedMatchedMssv.length === 0) { toast('Chưa có MSSV hợp lệ nào được khớp.', 'warn'); return; }
+      if (mode === 'DELETE_EXCEL' && STATE.dtExcelRows.length === 0) { toast('Vui lòng chọn file Excel có dữ liệu hợp lệ.', 'warn'); return; }
+
+      try {
+        showLoading('Đang tạo & xuất CT01 Xóa tạm trú + Công văn hết hạn HĐ...');
+        const res = await runGAS('apiCreateDeleteTempBatch', STATE.token, {
+          mode, batchName, regType, studentIds, roomNames,
+          mssvList: STATE.dtPastedMatchedMssv,
+          excelRows: STATE.dtExcelRows,
+          manualStudents: STATE.dtManualStudents
+        });
+        toast(res.message);
+        STATE.dtSelectedStudentIds.clear();
+        STATE.dtSelectedRoomNames.clear();
+        STATE.dtManualStudents = [];
+        STATE.dtPastedMatchedMssv = [];
+        STATE.dtExcelRows = [];
+        document.getElementById('dtPasteInput').value = '';
+        document.getElementById('dtPastePreview').innerHTML = '';
+        document.getElementById('dtPasteCount').textContent = 'Khớp: 0 sinh viên';
+        document.getElementById('dtExcelInput').value = '';
+        document.getElementById('dtExcelPreview').innerHTML = '';
+        document.getElementById('dtExcelCount').textContent = 'Chưa chọn file Excel.';
+        renderManualDeleteTempList();
+        document.getElementById('dtBatchName').value = '';
+        if (res.wordUrl) {
+          document.getElementById('dtLatestResult').innerHTML = `
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="text-emerald-700 font-bold">Đã xuất xong:</span>
+              <a href="${esc(res.wordUrl)}" target="_blank" class="px-2.5 py-1 bg-blue-600 text-white rounded-lg font-bold">CT01 Word</a>
+              <a href="${esc(res.pdfZipUrl)}" target="_blank" class="px-2.5 py-1 bg-rose-600 text-white rounded-lg font-bold">CT01 ZIP PDF</a>
+              <a href="${esc(res.cvWordUrl)}" target="_blank" class="px-2.5 py-1 bg-violet-600 text-white rounded-lg font-bold">CV Word</a>
+              <a href="${esc(res.cvPdfUrl)}" target="_blank" class="px-2.5 py-1 bg-purple-600 text-white rounded-lg font-bold">CV PDF</a>
+            </div>
+          `;
+        }
+        renderDeleteTempStudentPicker();
+        renderDeleteTempRoomPicker();
+        loadBatches().then(renderDeleteTempBatchesList);
+      } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+    }
+
+    function renderDeleteTempBatchesList() {
+      const box = document.getElementById('deleteTempBatchesList');
+      if (!box) return;
+      const isAdmin = STATE.user && STATE.user.role === 'ADMIN';
+      const list = (STATE.batches || []).filter(b =>
+        b.BatchMode === 'DELETE_SINGLE' || b.BatchMode === 'DELETE_ROOM' || String(b.Note || '').indexOf('[XÓA TẠM TRÚ]') > -1
+      );
+      if (list.length === 0) {
+        box.innerHTML = '<div class="text-center text-slate-400 text-sm py-6">Chưa có đợt Xóa tạm trú nào.</div>';
+        return;
+      }
+      box.innerHTML = list.map(b => `
+        <div class="border border-slate-200 rounded-2xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="font-extrabold text-slate-900">${esc(b.BatchName)}</span>
+              <span class="text-xs px-2 py-0.5 bg-rose-50 text-rose-800 rounded font-mono font-bold">${esc(b.BatchId)}</span>
+              <span class="text-xs text-slate-500">${esc(b.CreatedAt)} • ${b.TotalStudents} SV</span>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button type="button" onclick="printBatchDirectUI('${b.BatchId}')" class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-bold">In CT01</button>
+            ${b.WordUrl ? `<a href="${esc(b.WordUrl)}" target="_blank" class="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold">Word (.docx)</a>` : ''}
+            ${b.PdfZipUrl ? `<a href="${esc(b.PdfZipUrl)}" target="_blank" class="px-2.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold">ZIP PDF</a>` : ''}
+            ${b.CvWordUrl ? `<a href="${esc(b.CvWordUrl)}" target="_blank" class="px-2.5 py-1.5 bg-violet-600 hover:bg-violet-700 text-white rounded-xl text-xs font-bold">CV Word</a>` : ''}
+            ${b.CvPdfUrl ? `<a href="${esc(b.CvPdfUrl)}" target="_blank" class="px-2.5 py-1.5 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-bold">CV PDF</a>` : ''}
+            ${isAdmin ? `<button type="button" onclick="openExportModal('${b.BatchId}', '${esc(b.BatchName)}')" class="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold">Xuất lại</button>` : ''}
+            ${isAdmin ? `<button type="button" onclick="deleteBatch('${b.BatchId}').then(renderDeleteTempBatchesList)" class="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-xl text-xs font-bold">Xóa</button>` : ''}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function openBatchReviewAndSign(batchId) {
+      switchTab('review');
+      setTimeout(() => {
+        const sel = document.getElementById('filterRegBatch');
+        if (sel) { sel.value = batchId; loadRegistrations(); }
+      }, 250);
+    }
