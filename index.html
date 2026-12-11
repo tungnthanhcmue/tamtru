@@ -481,6 +481,9 @@
                         <div id="stuResAiProgressBar" class="h-full bg-gradient-to-r from-blue-600 to-emerald-500 transition-all duration-200" style="width: 10%;"></div>
                       </div>
                     </div>
+
+                    <!-- Kết quả AI đọc trước tức thì ngay khi chọn ảnh (giúp bấm Gửi lưu siêu tốc) -->
+                    <div id="stuResLiveAiPreview" class="hidden bg-emerald-50/90 border border-emerald-200 rounded-2xl p-3.5 text-xs space-y-1.5"></div>
                   </div>
 
                   <div>
@@ -615,6 +618,7 @@
                 </p>
               </div>
               <div class="flex flex-wrap items-center gap-2">
+                <span id="resEmailQuotaBadge" class="hidden px-3 py-1.5 rounded-xl bg-blue-50 text-blue-800 border border-blue-200 text-xs font-bold"></span>
                 <a id="btnOpenResDriveFolder" href="https://tamtru.ktxhcmue.com" target="_blank" rel="noopener"
                   class="hidden px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 rounded-xl text-xs font-bold transition flex items-center gap-1.5">
                   <i data-lucide="folder-lock" class="w-3.5 h-3.5 text-blue-700"></i>
@@ -647,28 +651,37 @@
                   <option value="THIEU_THUONG_TRU">Đã có tạm trú nhưng thiếu ĐC thường trú</option>
                 </select>
 
+                <select id="resFilterBlock" onchange="onResFilterBlockChange()" class="px-3 py-2 border border-blue-300 rounded-xl text-xs sm:text-sm bg-blue-50/60 text-blue-950 font-bold">
+                  <option value="ALL">Tất cả dãy nhà</option>
+                </select>
+
                 <select id="resFilterRoom" onchange="renderAdminResidenceTable()" class="px-3 py-2 border border-slate-300 rounded-xl text-xs sm:text-sm bg-slate-50 font-medium">
                   <option value="ALL">Tất cả phòng</option>
                 </select>
 
                 <input id="resFilterSearch" oninput="renderAdminResidenceTable()" type="text"
                   placeholder="Tìm MSSV, tên, phòng, ngày hết hạn, địa chỉ thường trú..."
-                  class="px-3.5 py-2 border border-slate-300 rounded-xl text-xs sm:text-sm w-64 focus:ring-2 focus:ring-blue-600 outline-none" />
+                  class="px-3.5 py-2 border border-slate-300 rounded-xl text-xs sm:text-sm w-60 focus:ring-2 focus:ring-blue-600 outline-none" />
               </div>
 
               <div class="flex flex-wrap items-center gap-2">
-                <button type="button" onclick="sendResidenceEmailsBulkUI('DE_NGHI')"
-                  class="px-3.5 py-2 bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold rounded-xl transition shadow-sm flex items-center gap-1.5">
+                <button type="button" onclick="sendResidenceEmailsByFilterUI('DE_NGHI')"
+                  class="px-3.5 py-2 bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold rounded-xl transition shadow-sm flex items-center gap-1.5"
+                  title="Gửi cho các sinh viên đã tích chọn, hoặc gửi theo danh sách đang lọc (VD: theo từng Dãy A, B...)">
                   <i data-lucide="mail-plus" class="w-3.5 h-3.5"></i>
-                  <span>Gửi mail đề nghị cập nhật</span>
+                  <span id="btnSendReqByFilterLabel">Gửi mail đề nghị cập nhật</span>
                 </button>
-                <button type="button" onclick="sendResidenceEmailsBulkUI('NHAC_NHO')"
-                  class="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl transition shadow-sm flex items-center gap-1.5">
+                <button type="button" onclick="sendResidenceEmailsByFilterUI('NHAC_NHO')"
+                  class="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl transition shadow-sm flex items-center gap-1.5"
+                  title="Gửi nhắc các sinh viên đã tích chọn, hoặc nhắc các SV chưa cập nhật trong danh sách đang lọc">
                   <i data-lucide="bell-ring" class="w-3.5 h-3.5"></i>
-                  <span>Gửi mail nhắc cập nhật</span>
+                  <span id="btnSendRemByFilterLabel">Gửi mail nhắc cập nhật</span>
                 </button>
               </div>
             </div>
+
+            <!-- Thanh bấm lọc nhanh theo Dãy nhà KTX (Dãy A, Dãy B, Dãy C...) để gửi mail theo từng đợt nhỏ -->
+            <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100 text-xs" id="resQuickBlockBar"></div>
 
             <!-- Thanh lọc nhanh & Xuất Excel danh sách Tình hình tạm trú -->
             <div class="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-slate-100">
@@ -2044,9 +2057,47 @@
           <span>Đồng bộ trạng thái &amp; ngày hết hạn tạm trú này sang bảng <b>Data Sinh viên</b></span>
         </label>
       </div>
+      <div class="px-5 py-3.5 bg-slate-50 border-t flex flex-wrap items-center justify-between gap-2">
+        <button type="button" id="btnResetResModal" onclick="openResetResidenceModalFromDetail()"
+          class="px-3.5 py-2 text-xs font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl">
+          Gỡ hồ sơ &amp; YC cập nhật lại
+        </button>
+        <div class="flex items-center gap-2 ml-auto">
+          <button type="button" onclick="closeModal('resProofModal')" class="px-4 py-2 text-xs font-semibold bg-white border border-slate-300 rounded-xl">Đóng</button>
+          <button type="button" id="btnSaveResModal" onclick="saveAdminResidenceEdit()" class="px-5 py-2 text-xs font-bold bg-blue-700 hover:bg-blue-800 text-white rounded-xl shadow-sm">Lưu cập nhật</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: ADMIN GỠ HỒ SƠ TÌNH HÌNH TẠM TRÚ & GỬI MAIL YÊU CẦU SINH VIÊN CẬP NHẬT LẠI -->
+  <div id="resResetModal" class="hidden fixed inset-0 bg-slate-950/55 z-40 flex items-center justify-center p-3 backdrop-blur-[1px]">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
+      <div class="bg-amber-600 text-white px-5 py-3.5 flex items-center justify-between">
+        <h3 class="font-extrabold text-sm">Gỡ hồ sơ &amp; Yêu cầu cập nhật lại Tình hình tạm trú</h3>
+        <button type="button" onclick="closeModal('resResetModal')" class="text-white/80 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+      <div class="p-5 space-y-3.5 text-sm">
+        <input type="hidden" id="resResetStudentId" />
+        <div id="resResetStudentSummary" class="text-xs bg-amber-50 border border-amber-200 text-amber-950 rounded-xl p-3"></div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1.5">Lý do gỡ / Hướng dẫn sinh viên cập nhật lại (tùy chọn)</label>
+          <div class="flex flex-wrap gap-1.5 mb-2">
+            <button type="button" onclick="setResResetPreset('Ảnh chụp bị mờ hoặc cắt mất thông tin, vui lòng chụp đầy đủ màn hình Thông tin cư trú trên VNeID.')" class="px-2.5 py-1 text-[11px] bg-slate-100 hover:bg-slate-200 rounded-lg font-medium">Ảnh mờ / bị cắt</button>
+            <button type="button" onclick="setResResetPreset('Ảnh tải lên chưa hiển thị mục Nơi thường trú và Ngày hết hạn tạm trú, vui lòng chụp đầy đủ và gửi lại.')" class="px-2.5 py-1 text-[11px] bg-slate-100 hover:bg-slate-200 rounded-lg font-medium">Thiếu Nơi thường trú</button>
+            <button type="button" onclick="setResResetPreset('Thông tin phòng tạm trú chưa khớp phòng ở hiện tại, vui lòng kiểm tra và cập nhật lại.')" class="px-2.5 py-1 text-[11px] bg-slate-100 hover:bg-slate-200 rounded-lg font-medium">Sai phòng ở</button>
+          </div>
+          <textarea id="resResetReasonInput" rows="3" placeholder="Nhập lời nhắn hướng dẫn gửi qua Email cho sinh viên..."
+            class="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-amber-500 outline-none"></textarea>
+        </div>
+        <label class="flex items-start gap-2.5 text-xs text-slate-700 bg-slate-50 border border-slate-200 p-3 rounded-xl cursor-pointer font-semibold">
+          <input id="resResetSendMailChk" type="checkbox" checked class="mt-0.5" />
+          <span>Đồng thời gửi Email thông báo yêu cầu cập nhật lại (kèm đường link <b>tamtru.ktxhcmue.com</b> nếu sinh viên có Email)</span>
+        </label>
+      </div>
       <div class="px-5 py-3.5 bg-slate-50 border-t flex justify-end gap-2">
-        <button type="button" onclick="closeModal('resProofModal')" class="px-4 py-2 text-xs font-semibold bg-white border border-slate-300 rounded-xl">Đóng</button>
-        <button type="button" id="btnSaveResModal" onclick="saveAdminResidenceEdit()" class="px-5 py-2 text-xs font-bold bg-blue-700 hover:bg-blue-800 text-white rounded-xl shadow-sm">Lưu cập nhật</button>
+        <button type="button" onclick="closeModal('resResetModal')" class="px-4 py-2 text-xs font-semibold bg-white border rounded-xl">Hủy</button>
+        <button type="button" onclick="confirmResetResidenceReport()" class="px-4 py-2 text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white rounded-xl shadow-sm">Xác nhận gỡ &amp; gửi yêu cầu</button>
       </div>
     </div>
   </div>

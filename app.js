@@ -171,7 +171,7 @@
       ],
       students: [
         { StudentId: 'SV_01', Mssv: 'SV2026001', FullName: 'Nguyễn Hồ Thảo Chi', Dob: '28/02/2006', Gender: 'Nữ', Cccd: '054306000870', Phone: '0912345678', Email: 'sinhvien01@gmail.com', Room: 'A002', TempResStatus: '', TempResExpiry: '', Note: '' },
-        { StudentId: 'SV_02', Mssv: '49.01.104.018', FullName: 'Đàng Nữ Hoàng Phương', Dob: '18/11/2005', Gender: 'Nữ', Cccd: '058305000606', Phone: '0987654321', Email: 'sinhvien02@gmail.com', Room: 'A002', TempResStatus: 'Đăng ký tạm trú thành công', TempResExpiry: '30/06/2027', Note: 'Chủ hộ phòng A002' },
+        { StudentId: 'SV_02', Mssv: '49.01.104.018', FullName: 'Đàng Nữ Hoàng Phương', Dob: '18/11/2005', Gender: 'Nữ', Cccd: '058305000606', Phone: '0987654321', Email: 'sinhvien02@gmail.com', Room: 'A002', TempResStatus: 'Đăng ký tạm trú thành công trước đó', TempResExpiry: '30/06/2027', Note: 'Chủ hộ phòng A002' },
         { StudentId: 'SV_03', Mssv: '50.01.103.045', FullName: 'Lê Quốc Bảo', Dob: '14/09/2006', Gender: 'Nam', Cccd: '079206003421', Phone: '0908112233', Email: 'sinhvien03@gmail.com', Room: 'E303', TempResStatus: '', TempResExpiry: '', Note: '' },
         { StudentId: 'SV_04', Mssv: '49.01.105.026', FullName: 'Trần Minh Khôi', Dob: '12/05/2005', Gender: 'Nam', Cccd: '079204005112', Phone: '0933445566', Email: 'sinhvien04@gmail.com', Room: 'E303', TempResStatus: 'Đăng ký tạm trú thành công', TempResExpiry: '30/06/2027', Note: 'Chủ hộ phòng E303' }
       ],
@@ -396,8 +396,23 @@
               const idx = DEMO_DB.residenceReports.findIndex(r => r.StudentId === stu.StudentId);
               if (idx >= 0) DEMO_DB.residenceReports[idx] = { ...DEMO_DB.residenceReports[idx], ...rec };
               else DEMO_DB.residenceReports.push(rec);
+              let syncedSt = '', syncedExp = '';
+              if (hasTemp === 'DA_CO') {
+                const eSt = computeClientExpiryState('DA_CO', detExp);
+                if (eSt !== 'HET_HAN') {
+                  syncedSt = 'Đăng ký tạm trú thành công trước đó';
+                  syncedExp = detExp;
+                } else {
+                  syncedSt = '';
+                  syncedExp = detExp;
+                }
+              }
+              stu.TempResStatus = syncedSt;
+              stu.TempResExpiry = syncedExp;
               return resolve({
                 ok: true,
+                syncedTempStatus: syncedSt,
+                syncedTempExpiry: syncedExp,
                 report: rec,
                 message: hasTemp === 'DA_CO'
                   ? ('Đã lưu kết quả AI: Phòng ' + detRoom + ' • Hết hạn ' + detExp + (permAddr ? (' • Đã ghi nhận ĐC thường trú') : ''))
@@ -418,7 +433,8 @@
                   Cccd: s.Cccd, Phone: s.Phone, Email: s.Email, CurrentRoom: s.Room,
                   DataSvTempStatus: s.TempResStatus || '', DataSvTempExpiry: s.TempResExpiry || '',
                   IsUpdated: isUpd, HasTempRes: hasT, DetectedRoom: dRoom, DetectedExpiry: dExp,
-                  PermanentAddress: rep ? (rep.PermanentAddress || '') : '',
+                  RoomBlock: extractClientRoomBlock(s.Room || dRoom),
+                  PermanentAddress: rep ? cleanPermanentAddressResult_(rep.PermanentAddress || '') : '',
                   ExpiryState: expState, RoomMismatch: mismatch,
                   AiRawText: rep ? (rep.AiRawText || '') : '', AiSource: rep ? (rep.AiSource || '') : '',
                   HasImage: Boolean(rep && (rep.HasImage || rep.ImageDataUrl)),
@@ -428,7 +444,7 @@
                   UpdatedAt: rep ? (rep.UpdatedAt || '') : ''
                 };
               });
-              return resolve({ ok: true, folderUrl: '', items });
+              return resolve({ ok: true, folderUrl: '', remainingQuota: 1450, items });
             }
             if (fnName === 'apiGetResidenceReportImage') {
               const sid = String(args[1] || '');
@@ -450,11 +466,31 @@
               rep.DetectedExpiry = p.detectedExpiry || '';
               rep.PermanentAddress = String(p.permanentAddress || '').trim();
               rep.UpdatedAt = demoNow();
-              if (p.syncToStudent) {
-                stu.TempResStatus = rep.HasTempRes === 'DA_CO' ? 'Đăng ký tạm trú thành công' : '';
+              if (p.syncToStudent !== false) {
+                const eSt = computeClientExpiryState(rep.HasTempRes, rep.DetectedExpiry);
+                stu.TempResStatus = (rep.HasTempRes === 'DA_CO' && eSt !== 'HET_HAN') ? 'Đăng ký tạm trú thành công trước đó' : '';
                 stu.TempResExpiry = rep.HasTempRes === 'DA_CO' ? rep.DetectedExpiry : '';
               }
-              return resolve({ ok: true, message: 'Đã cập nhật thông tin tình hình tạm trú của ' + stu.FullName + '.' });
+              return resolve({ ok: true, message: 'Đã cập nhật tình hình tạm trú của ' + stu.FullName + ' & đồng bộ Data SV.' });
+            }
+            if (fnName === 'apiAdminResetResidenceReport') {
+              const p = args[1] || {};
+              const ids = new Set(p.studentIds || (p.studentId ? [p.studentId] : []));
+              let cnt = 0;
+              DEMO_DB.residenceReports.forEach(r => {
+                if (ids.has(r.StudentId)) {
+                  r.HasTempRes = ''; r.DetectedRoom = ''; r.DetectedExpiry = ''; r.PermanentAddress = '';
+                  r.ImageDataUrl = ''; r.HasImage = false; r.UpdatedAt = '';
+                  if (p.sendEmail !== false) { r.RemindCount = Number(r.RemindCount || 0) + 1; r.LastRemindAt = demoNow(); }
+                }
+              });
+              DEMO_DB.students.forEach(s => {
+                if (ids.has(s.StudentId)) {
+                  if (s.TempResStatus === 'Đăng ký tạm trú thành công trước đó') { s.TempResStatus = ''; s.TempResExpiry = ''; }
+                  cnt++;
+                }
+              });
+              return resolve({ ok: true, resetCount: cnt, mailSent: p.sendEmail !== false ? cnt : 0, message: 'Đã gỡ hồ sơ của ' + cnt + ' sinh viên về Chưa cập nhật' + (p.sendEmail !== false ? ' và gửi email yêu cầu cập nhật lại.' : '.') });
             }
             if (fnName === 'apiSendResidenceUpdateEmails') {
               const p = args[1] || {};
@@ -1027,6 +1063,10 @@
           showLoading('Đang xác thực phiên bảo mật HMAC...');
           const res = await runGAS('apiGetSession', STATE.token);
           if (res && res.ok) {
+            if (res.token) {
+              STATE.token = res.token;
+              safeSetStorage('ktx_ct01_token', res.token);
+            }
             STATE.user = res.user;
             STATE.config = res.config || STATE.config;
             applyBrandingFromConfig(STATE.config);
@@ -1383,14 +1423,9 @@
       }
     }
 
-    function renderStudentPortalData(res) {
-      if (!res || !res.student) return;
-      const s = res.student;
-      STATE.config = res.config || STATE.config;
-      STATE.studentProfile = s;
-      STATE.studentResidenceReport = res.residenceReport || null;
-      renderStudentResidenceSection();
-
+    function renderStudentProfileCardHtml(s) {
+      if (!s) return;
+      const permAddr = cleanPermanentAddressResult_((STATE.studentResidenceReport && STATE.studentResidenceReport.PermanentAddress) || '');
       document.getElementById('stuProfileCard').innerHTML = `
         <div class="flex justify-between py-2 border-b border-slate-100"><span class="text-slate-500">MSSV:</span><span class="font-mono font-extrabold text-slate-900">${esc(s.Mssv || '-')}</span></div>
         <div class="flex justify-between py-2 border-b border-slate-100"><span class="text-slate-500">Họ và tên:</span><span class="font-bold text-slate-900">${esc(s.FullName)}</span></div>
@@ -1399,13 +1434,33 @@
         <div class="flex justify-between py-2 border-b border-slate-100"><span class="text-slate-500">Phòng KTX:</span><span class="font-extrabold text-blue-700">Phòng ${esc(s.Room || '-')}</span></div>
         <div class="flex justify-between py-2 border-b border-slate-100"><span class="text-slate-500">Số điện thoại:</span><span class="font-medium">${esc(s.Phone || '-')}</span></div>
         <div class="flex justify-between py-2 border-b border-slate-100"><span class="text-slate-500">Email OTP:</span><span class="font-medium text-xs break-all text-right max-w-[180px]">${esc(s.Email || 'Chưa cập nhật')}</span></div>
-        <div class="flex justify-between py-2 border-b border-slate-100"><span class="text-slate-500">TT Tạm trú:</span><span class="font-bold text-indigo-700 text-right">${esc(s.TempResStatus || 'Chưa cập nhật')}</span></div>
+        <div class="flex justify-between py-2 border-b border-slate-100"><span class="text-slate-500">TT Tạm trú:</span><span class="font-bold text-indigo-700 text-right max-w-[190px]">${esc(s.TempResStatus || 'Chưa cập nhật')}</span></div>
         <div class="flex justify-between py-2 border-b border-slate-100"><span class="text-slate-500">Hết hạn tạm trú:</span><span class="font-semibold">${esc(s.TempResExpiry || (STATE.studentResidenceReport && STATE.studentResidenceReport.DetectedExpiry) || '-')}</span></div>
         <div class="py-2 space-y-1">
           <div class="text-slate-500 text-xs">Địa chỉ thường trú (AI ghi nhận):</div>
-          <div class="font-semibold text-xs text-slate-800 leading-relaxed">${esc((STATE.studentResidenceReport && STATE.studentResidenceReport.PermanentAddress) || 'Chưa cập nhật qua ảnh tạm trú')}</div>
+          <div class="font-semibold text-xs text-slate-800 leading-relaxed">${esc(permAddr || 'Chưa cập nhật qua ảnh tạm trú')}</div>
         </div>
       `;
+    }
+
+    function renderStudentPortalData(res) {
+      if (!res || !res.student) return;
+      const s = res.student;
+      STATE.config = res.config || STATE.config;
+      STATE.studentProfile = s;
+      if (s.FullName && STATE.user) {
+        STATE.user.fullName = s.FullName;
+        const hName = document.getElementById('headerUserName');
+        const hAva = document.getElementById('headerAvatar');
+        if (hName) hName.textContent = s.FullName;
+        if (hAva) {
+          hAva.textContent = s.FullName.trim().split(/\s+/).slice(-2).map(w => w.charAt(0).toUpperCase()).join('') || 'SV';
+        }
+      }
+      STATE.studentResidenceReport = res.residenceReport || null;
+      renderStudentResidenceSection();
+
+      renderStudentProfileCardHtml(s);
 
       const canEdit = String(STATE.config.ALLOW_STUDENT_EDIT_CONTACT).toUpperCase() === 'TRUE';
       document.getElementById('stuContactEditWrap').classList.toggle('hidden', !canEdit);
@@ -4492,7 +4547,7 @@
                 <div class="min-w-0 flex-1">
                   <div class="text-[11px] font-bold text-teal-800 uppercase tracking-wider">Địa chỉ thường trú của sinh viên (AI đọc &amp; lưu lại)</div>
                   <div class="text-sm font-bold text-slate-900 mt-0.5 leading-snug">
-                    ${rep.PermanentAddress ? esc(rep.PermanentAddress) : '<span class="text-xs font-medium text-amber-700 italic">Ảnh đã tải lên chưa hiển thị mục Nơi thường trú (hãy chụp đầy đủ màn hình Thông tin cư trú VNeID nếu cần bổ sung)</span>'}
+                    ${cleanPermanentAddressResult_(rep.PermanentAddress) ? esc(cleanPermanentAddressResult_(rep.PermanentAddress)) : '<span class="text-xs font-medium text-amber-700 italic">Ảnh đã tải lên chưa hiển thị mục Nơi thường trú (hãy chụp đầy đủ màn hình Thông tin cư trú VNeID nếu cần bổ sung)</span>'}
                   </div>
                 </div>
               </div>
@@ -4518,7 +4573,7 @@
       refreshIcons();
     }
 
-    function compressResidenceImageToDataUrl(file, maxDim = 1450) {
+    function compressResidenceImageToDataUrl(file, maxDim = 1120) {
       return new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onerror = () => reject(new Error('Không thể đọc tệp hình ảnh đã chọn.'));
@@ -4536,7 +4591,7 @@
             ctx.fillStyle = '#ffffff';
             ctx.fillRect(0, 0, w, h);
             ctx.drawImage(img, 0, 0, w, h);
-            resolve(canvas.toDataURL('image/jpeg', 0.86));
+            resolve(canvas.toDataURL('image/jpeg', 0.82));
           };
           img.src = ev.target.result;
         };
@@ -4544,31 +4599,77 @@
       });
     }
 
+    function renderLiveAiPreviewBox(parsed) {
+      const box = document.getElementById('stuResLiveAiPreview');
+      if (!box) return;
+      if (!parsed || (!parsed.room && !parsed.expiry && !parsed.permanentAddress)) {
+        box.classList.add('hidden');
+        return;
+      }
+      box.classList.remove('hidden');
+      box.innerHTML = `
+        <div class="font-extrabold text-emerald-900 flex items-center gap-1.5">
+          <i data-lucide="zap" class="w-3.5 h-3.5 text-emerald-600"></i>
+          <span>AI đã phân tích xong ảnh (Bấm Gửi để lưu ngay lập tức!):</span>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-slate-800 pt-0.5">
+          <div>• Phòng tạm trú: <b class="font-mono text-blue-900">${esc(parsed.room || 'Đối chiếu phòng KTX')}</b></div>
+          <div>• Ngày hết hạn: <b class="font-mono text-emerald-800">${esc(parsed.expiry || 'Đang đối chiếu')}</b></div>
+          <div class="sm:col-span-2">• Nơi thường trú: <b class="text-slate-900">${esc(parsed.permanentAddress || 'Chưa thấy trên ảnh')}</b></div>
+        </div>
+      `;
+      refreshIcons();
+    }
+
+    function startEagerBackgroundOcr(dataUrl) {
+      const jobToken = Date.now() + '_' + Math.random();
+      STATE._activeOcrToken = jobToken;
+      STATE._cachedOcrResult = null;
+      document.getElementById('stuResLiveAiPreview')?.classList.add('hidden');
+
+      STATE._pendingOcrPromise = (async () => {
+        const text = await runClientVietnameseOcr(dataUrl);
+        if (STATE._activeOcrToken !== jobToken) return null;
+        const stuRoom = (STATE.studentProfile && STATE.studentProfile.Room) || '';
+        const stuDob = (STATE.studentProfile && STATE.studentProfile.Dob) || '';
+        const parsed = parseClientResidenceOcrText(text, stuRoom, stuDob);
+        const result = { text, parsed };
+        STATE._cachedOcrResult = result;
+        document.getElementById('stuResAiProgressWrap')?.classList.add('hidden');
+        renderLiveAiPreviewBox(parsed);
+        return result;
+      })();
+      return STATE._pendingOcrPromise;
+    }
+
     async function handleStudentResImageChange(e) {
       const file = e.target.files && e.target.files[0];
       if (!file) return;
       try {
-        showLoading('Đang tối ưu độ nét ảnh thông tin tạm trú...');
         const compressedDataUrl = await compressResidenceImageToDataUrl(file);
         STATE.stuResImageBase64 = compressedDataUrl;
         document.getElementById('stuResImageFileName').textContent = file.name;
         document.getElementById('stuResImagePreview').src = compressedDataUrl;
         document.getElementById('stuResImagePreviewWrap').classList.remove('hidden');
         refreshIcons();
+        // Chạy phân tích AI ngầm ngay khi vừa chọn ảnh để lúc bấm nút "Gửi" lưu siêu tốc không phải chờ!
+        startEagerBackgroundOcr(compressedDataUrl);
       } catch (err) {
         toast(err.message, 'error');
-      } finally {
-        hideLoading();
       }
     }
 
     function clearStudentResImage() {
       STATE.stuResImageBase64 = '';
+      STATE._activeOcrToken = '';
+      STATE._pendingOcrPromise = null;
+      STATE._cachedOcrResult = null;
       const inp = document.getElementById('stuResImageInput');
       if (inp) inp.value = '';
       document.getElementById('stuResImagePreview').src = '';
       document.getElementById('stuResImagePreviewWrap').classList.add('hidden');
       document.getElementById('stuResAiProgressWrap').classList.add('hidden');
+      document.getElementById('stuResLiveAiPreview')?.classList.add('hidden');
     }
 
     function useSampleVneidProofImage() {
@@ -4662,8 +4763,9 @@
       document.getElementById('stuResImageFileName').textContent = 'VNeID_TamTru_TayNinh_PhongA001.jpg';
       document.getElementById('stuResImagePreview').src = dataUrl;
       document.getElementById('stuResImagePreviewWrap').classList.remove('hidden');
-      toast('Đã nạp ảnh VNeID 2 cột mẫu (Tổ 07, Ấp Tân Thành, Xã Tân Tập, Tỉnh Tây Ninh • Phòng A001 • 30-07-2027)!');
+      toast('Đã nạp ảnh VNeID 2 cột mẫu — AI đang phân tích trước ngay bên dưới!');
       refreshIcons();
+      startEagerBackgroundOcr(dataUrl);
     }
 
     /**
@@ -4688,11 +4790,13 @@
     function cleanPermanentAddressResult_(rawAddr) {
       let s = String(rawAddr || '')
         .replace(/[\r\n]+/g, ' ')
+        .replace(/(?:^|\s)[\/\\|]+(?=\s|$)/g, ' ')
         .replace(/\s*,\s*,+/g, ', ')
         .replace(/\s+,/g, ',')
         .replace(/,(?!\s)/g, ', ')
         .replace(/\s{2,}/g, ' ')
-        .replace(/^[\s,.;:\-|<>•*]+|[\s,.;:\-|<>•*]+$/g, '')
+        .replace(/^[^0-9A-Za-zÀ-ỹ]+/g, '')
+        .replace(/[^0-9A-Za-zÀ-ỹ)]+$/g, '')
         .trim();
       // Loại bỏ nếu chuỗi chỉ còn nhãn rỗng hoặc dính địa chỉ KTX 351A Lạc Long Quân
       const sh = buildAsciiShadow1To1_(s.normalize('NFC'));
@@ -5215,15 +5319,22 @@
         let clientOcrText = '';
         let clientParsed = { room: '', expiry: '', permanentAddress: '' };
         if (choice === 'DA_CO') {
-          clientOcrText = await runClientVietnameseOcr(STATE.stuResImageBase64);
-          const stuRoom = (STATE.studentProfile && STATE.studentProfile.Room) || '';
-          const stuDob = (STATE.studentProfile && STATE.studentProfile.Dob) || '';
-          clientParsed = parseClientResidenceOcrText(clientOcrText, stuRoom, stuDob);
+          let cached = STATE._cachedOcrResult;
+          if (!cached && STATE._pendingOcrPromise) {
+            showLoading('Đang hoàn tất bước đọc AI...');
+            cached = await STATE._pendingOcrPromise;
+          }
+          if (!cached) {
+            const rawTxt = await runClientVietnameseOcr(STATE.stuResImageBase64);
+            const stuRoom = (STATE.studentProfile && STATE.studentProfile.Room) || '';
+            const stuDob = (STATE.studentProfile && STATE.studentProfile.Dob) || '';
+            cached = { text: rawTxt, parsed: parseClientResidenceOcrText(rawTxt, stuRoom, stuDob) };
+          }
+          clientOcrText = cached.text || '';
+          clientParsed = cached.parsed || clientParsed;
         }
 
-        showLoading(choice === 'DA_CO'
-          ? 'Đang lưu ảnh lên thư mục TinhHinh_TamTru & lưu kết quả AI...'
-          : 'Đang lưu thông tin tình hình tạm trú...');
+        showLoading('Đang lưu nhanh kết quả & đồng bộ hồ sơ...');
 
         const res = await runGAS('apiStudentSubmitResidenceStatus', STATE.token, {
           hasTempRes: choice,
@@ -5235,13 +5346,17 @@
 
         const mergedReport = res.report || null;
         if (mergedReport && choice === 'DA_CO' && !mergedReport.PermanentAddress && clientParsed.permanentAddress) {
-          mergedReport.PermanentAddress = clientParsed.permanentAddress;
+          mergedReport.PermanentAddress = cleanPermanentAddressResult_(clientParsed.permanentAddress);
         }
         STATE.studentResidenceReport = mergedReport;
+        if (STATE.studentProfile) {
+          if (typeof res.syncedTempStatus === 'string') STATE.studentProfile.TempResStatus = res.syncedTempStatus;
+          if (typeof res.syncedTempExpiry === 'string') STATE.studentProfile.TempResExpiry = res.syncedTempExpiry;
+          renderStudentProfileCardHtml(STATE.studentProfile);
+        }
         clearStudentResImage();
         document.getElementById('stuResNoteInput').value = '';
         renderStudentResidenceSection();
-        loadStudentPortal();
         toast(res.message || 'Đã cập nhật tình hình tạm trú thành công!');
       } catch (err) {
         toast(err.message, 'error');
@@ -5252,26 +5367,35 @@
       }
     }
 
-    async function openStudentOwnProofModal() {
-      const s = STATE.studentProfile;
-      const rep = STATE.studentResidenceReport;
-      if (!s || !rep) return;
-      document.getElementById('resModalStudentId').value = s.StudentId;
-      document.getElementById('resModalSubHeader').textContent = `${s.FullName} (${s.Mssv || '-'}) • Phòng KTX: ${s.Room || '-'}`;
-      document.getElementById('resModalEditSection').classList.add('hidden');
-      document.getElementById('resModalSyncWrap').classList.add('hidden');
-      document.getElementById('btnSaveResModal').classList.add('hidden');
-      await populateResModalImageAndAi(s.StudentId, rep);
-      openModal('resProofModal');
-    }
+
 
     // ----------------- QUẢN TRỊ & CHUYÊN VIÊN: THỐNG KÊ TÌNH HÌNH TẠM TRÚ -----------------
+    function extractClientRoomBlock(roomStr) {
+      const m = String(roomStr || '').trim().toUpperCase().match(/^([A-ZĐ])/);
+      return m ? m[1] : '';
+    }
+
     async function loadAdminResidenceOverview(showSpin = true) {
       try {
         if (showSpin) showLoading('Đang tổng hợp thống kê Tình hình tạm trú...');
         const res = await runGAS('apiGetAdminResidenceOverview', STATE.token);
-        STATE.adminResidenceItems = res.items || [];
+        STATE.adminResidenceItems = (res.items || []).map(it => ({
+          ...it,
+          RoomBlock: it.RoomBlock || extractClientRoomBlock(it.CurrentRoom || it.DetectedRoom),
+          PermanentAddress: cleanPermanentAddressResult_(it.PermanentAddress || '')
+        }));
         STATE.residenceFolderUrl = res.folderUrl || '';
+        STATE.remainingMailQuota = typeof res.remainingQuota === 'number' ? res.remainingQuota : null;
+
+        const quotaBadge = document.getElementById('resEmailQuotaBadge');
+        if (quotaBadge) {
+          if (STATE.remainingMailQuota !== null) {
+            quotaBadge.textContent = `Hạn mức mail còn lại hôm nay: ${STATE.remainingMailQuota}`;
+            quotaBadge.classList.remove('hidden');
+          } else {
+            quotaBadge.classList.add('hidden');
+          }
+        }
 
         const folderBtn = document.getElementById('btnOpenResDriveFolder');
         if (folderBtn) {
@@ -5283,7 +5407,7 @@
           }
         }
 
-        populateResRoomDropdown();
+        populateResBlockAndRoomDropdowns();
         renderAdminResidenceStats();
         renderAdminResidenceTable();
       } catch (err) {
@@ -5293,19 +5417,89 @@
       }
     }
 
-    function populateResRoomDropdown() {
-      const sel = document.getElementById('resFilterRoom');
-      if (!sel) return;
-      const cur = sel.value || 'ALL';
-      const roomSet = new Set();
-      (STATE.roomList || []).forEach(r => { if (r.RoomCode) roomSet.add(r.RoomCode.trim()); });
-      (STATE.adminResidenceItems || []).forEach(it => {
-        if (it.CurrentRoom) roomSet.add(it.CurrentRoom.trim());
-        if (it.DetectedRoom) roomSet.add(it.DetectedRoom.trim());
+    function populateResBlockAndRoomDropdowns() {
+      const blockSel = document.getElementById('resFilterBlock');
+      const roomSel = document.getElementById('resFilterRoom');
+      if (!blockSel || !roomSel) return;
+
+      const curBlock = blockSel.value || 'ALL';
+      const curRoom = roomSel.value || 'ALL';
+
+      const blockCounts = {};
+      const allRooms = new Set();
+      (STATE.roomList || []).forEach(r => {
+        if (r.RoomCode) allRooms.add(r.RoomCode.trim());
       });
-      const sorted = Array.from(roomSet).filter(Boolean).sort((a, b) => a.localeCompare(b));
-      sel.innerHTML = `<option value="ALL">Tất cả phòng</option>` + sorted.map(rm => `<option value="${esc(rm)}">Phòng ${esc(rm)}</option>`).join('');
-      if (sorted.includes(cur)) sel.value = cur;
+      (STATE.adminResidenceItems || []).forEach(it => {
+        const rm = (it.CurrentRoom || it.DetectedRoom || '').trim();
+        if (rm) allRooms.add(rm);
+        const blk = it.RoomBlock || extractClientRoomBlock(rm);
+        if (blk) blockCounts[blk] = (blockCounts[blk] || 0) + 1;
+      });
+
+      const blocks = Object.keys(blockCounts).sort((a, b) => a.localeCompare(b));
+      // Bổ sung các dãy từ danh mục phòng ngay cả khi chưa có SV
+      allRooms.forEach(rm => {
+        const blk = extractClientRoomBlock(rm);
+        if (blk && !blockCounts[blk]) {
+          blockCounts[blk] = 0;
+          blocks.push(blk);
+        }
+      });
+      const uniqueBlocks = Array.from(new Set(blocks)).sort((a, b) => a.localeCompare(b));
+
+      blockSel.innerHTML = `<option value="ALL">Tất cả dãy nhà</option>` +
+        uniqueBlocks.map(b => `<option value="${esc(b)}">Dãy ${esc(b)} (${blockCounts[b] || 0} SV)</option>`).join('');
+      const activeBlock = uniqueBlocks.includes(curBlock) ? curBlock : 'ALL';
+      blockSel.value = activeBlock;
+
+      const sortedRooms = Array.from(allRooms)
+        .filter(Boolean)
+        .filter(rm => activeBlock === 'ALL' || extractClientRoomBlock(rm) === activeBlock)
+        .sort((a, b) => a.localeCompare(b));
+
+      roomSel.innerHTML = `<option value="ALL">${activeBlock === 'ALL' ? 'Tất cả phòng' : ('Tất cả phòng Dãy ' + esc(activeBlock))}</option>` +
+        sortedRooms.map(rm => `<option value="${esc(rm)}">Phòng ${esc(rm)}</option>`).join('');
+      roomSel.value = sortedRooms.includes(curRoom) ? curRoom : 'ALL';
+
+      renderQuickBlockPills(uniqueBlocks, blockCounts, activeBlock);
+    }
+
+    function renderQuickBlockPills(blocks, blockCounts, activeBlock) {
+      const bar = document.getElementById('resQuickBlockBar');
+      if (!bar) return;
+      const total = (STATE.adminResidenceItems || []).length;
+      const allBtnCls = activeBlock === 'ALL'
+        ? 'px-3 py-1.5 rounded-xl bg-blue-700 text-white font-extrabold shadow-sm transition'
+        : 'px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold transition';
+
+      bar.innerHTML = `
+        <span class="text-slate-500 font-bold mr-1">Lọc theo Dãy KTX:</span>
+        <button type="button" onclick="selectResBlockQuick('ALL')" class="${allBtnCls}">Tất cả dãy (${total})</button>
+        ${blocks.map(b => {
+          const isAct = activeBlock === b;
+          const cls = isAct
+            ? 'px-3 py-1.5 rounded-xl bg-blue-700 text-white font-extrabold shadow-sm transition'
+            : 'px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-900 border border-blue-200 font-bold transition';
+          return `<button type="button" onclick="selectResBlockQuick('${esc(b)}')" class="${cls}">Dãy ${esc(b)} (${blockCounts[b] || 0})</button>`;
+        }).join('')}
+      `;
+    }
+
+    function selectResBlockQuick(blockCode) {
+      const blockSel = document.getElementById('resFilterBlock');
+      const roomSel = document.getElementById('resFilterRoom');
+      if (blockSel) blockSel.value = blockCode;
+      if (roomSel) roomSel.value = 'ALL';
+      populateResBlockAndRoomDropdowns();
+      renderAdminResidenceTable();
+    }
+
+    function onResFilterBlockChange() {
+      const roomSel = document.getElementById('resFilterRoom');
+      if (roomSel) roomSel.value = 'ALL';
+      populateResBlockAndRoomDropdowns();
+      renderAdminResidenceTable();
     }
 
     function renderAdminResidenceStats() {
@@ -5343,8 +5537,11 @@
       fUpd.value = 'ALL';
       fHas.value = 'ALL';
       if (mode === 'ALL') {
+        const bSel = document.getElementById('resFilterBlock');
+        if (bSel) bSel.value = 'ALL';
         document.getElementById('resFilterRoom').value = 'ALL';
         if (fSearch) fSearch.value = '';
+        populateResBlockAndRoomDropdowns();
       } else if (mode === 'DA_CAP_NHAT') {
         fUpd.value = 'DA_CAP_NHAT';
       } else if (mode === 'CHUA_CAP_NHAT') {
@@ -5364,6 +5561,7 @@
     function getFilteredAdminResidenceItems() {
       const upd = document.getElementById('resFilterUpdated')?.value || 'ALL';
       const hasT = document.getElementById('resFilterHasTemp')?.value || 'ALL';
+      const blk = document.getElementById('resFilterBlock')?.value || 'ALL';
       const room = document.getElementById('resFilterRoom')?.value || 'ALL';
       const q = (document.getElementById('resFilterSearch')?.value || '').trim().toLowerCase();
 
@@ -5378,6 +5576,11 @@
         if (hasT === 'HET_HAN' && it.ExpiryState !== 'HET_HAN' && it.ExpiryState !== 'SAP_HET_HAN') return false;
         if (hasT === 'LECH_PHONG' && !it.RoomMismatch) return false;
         if (hasT === 'THIEU_THUONG_TRU' && !(it.HasTempRes === 'DA_CO' && !it.PermanentAddress)) return false;
+
+        if (blk !== 'ALL') {
+          const itemBlk = it.RoomBlock || extractClientRoomBlock(it.CurrentRoom || it.DetectedRoom);
+          if (itemBlk !== blk) return false;
+        }
 
         if (room !== 'ALL') {
           const rMatch = (it.CurrentRoom || '').toUpperCase() === room.toUpperCase() ||
@@ -5395,6 +5598,24 @@
       });
     }
 
+    function updateResFilterEmailButtonLabels(filteredList) {
+      const checkedIds = Array.from(document.querySelectorAll('.res-stu-chk:checked')).map(c => c.value);
+      const reqLbl = document.getElementById('btnSendReqByFilterLabel');
+      const remLbl = document.getElementById('btnSendRemByFilterLabel');
+      const blk = document.getElementById('resFilterBlock')?.value || 'ALL';
+      const scopeTag = blk !== 'ALL' ? `Dãy ${blk}` : 'đang lọc';
+
+      if (checkedIds.length > 0) {
+        if (reqLbl) reqLbl.textContent = `Gửi mail đề nghị (${checkedIds.length} SV chọn)`;
+        if (remLbl) remLbl.textContent = `Gửi mail nhắc (${checkedIds.length} SV chọn)`;
+      } else {
+        const withEmail = (filteredList || []).filter(x => x.Email && x.Email.includes('@'));
+        const unupdatedWithEmail = withEmail.filter(x => !x.IsUpdated);
+        if (reqLbl) reqLbl.textContent = `Gửi mail đề nghị ${scopeTag} (${withEmail.length})`;
+        if (remLbl) remLbl.textContent = `Gửi mail nhắc ${scopeTag} (${unupdatedWithEmail.length})`;
+      }
+    }
+
     function renderAdminResidenceTable() {
       const list = getFilteredAdminResidenceItems();
       const total = (STATE.adminResidenceItems || []).length;
@@ -5410,6 +5631,7 @@
       if (!tbody) return;
       if (list.length === 0) {
         tbody.innerHTML = `<tr><td colspan="9" class="p-10 text-center text-slate-400">Không có sinh viên nào khớp bộ lọc Tình hình tạm trú.</td></tr>`;
+        updateResFilterEmailButtonLabels([]);
         return;
       }
 
@@ -5425,7 +5647,8 @@
         const hasTempHtml = !it.IsUpdated
           ? `<span class="text-xs text-slate-400 italic">Chưa khai báo</span>`
           : (it.HasTempRes === 'DA_CO'
-              ? `<span class="inline-block px-2.5 py-0.5 rounded-lg text-xs font-bold bg-blue-50 text-blue-800 border border-blue-200">Đã có tạm trú</span>`
+              ? `<span class="inline-block px-2.5 py-0.5 rounded-lg text-xs font-bold bg-blue-50 text-blue-800 border border-blue-200">Đã có tạm trú</span>` +
+                (it.DataSvTempStatus ? `<div class="text-[10.5px] text-emerald-700 font-semibold mt-0.5">${esc(it.DataSvTempStatus)}</div>` : '')
               : `<span class="inline-block px-2.5 py-0.5 rounded-lg text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200">Chưa có tạm trú</span>`);
 
         const detRoomHtml = it.HasTempRes === 'DA_CO'
@@ -5435,13 +5658,16 @@
 
         return `
           <tr class="hover:bg-slate-50/80 transition">
-            <td class="p-3"><input type="checkbox" class="res-stu-chk" value="${esc(it.StudentId)}" /></td>
+            <td class="p-3"><input type="checkbox" class="res-stu-chk" value="${esc(it.StudentId)}" onchange="updateResFilterEmailButtonLabels(getFilteredAdminResidenceItems())" /></td>
             <td class="p-3">
               <div class="font-bold text-slate-900">${esc(it.FullName)}</div>
               <div class="text-xs font-mono text-slate-500">${esc(it.Mssv || '-')} • ${esc(it.Cccd)}</div>
               <div class="text-[11px] text-slate-500 truncate max-w-[210px]">${esc(it.Email || 'Chưa có Email')}</div>
             </td>
-            <td class="p-3 font-extrabold text-slate-800 text-xs">Phòng ${esc(it.CurrentRoom || '-')}</td>
+            <td class="p-3 text-xs">
+              <div class="font-extrabold text-slate-800">Phòng ${esc(it.CurrentRoom || '-')}</div>
+              ${it.RoomBlock ? `<div class="text-[10.5px] text-blue-700 font-bold">Dãy ${esc(it.RoomBlock)}</div>` : ''}
+            </td>
             <td class="p-3">${updHtml}${remindBadge}</td>
             <td class="p-3">${hasTempHtml}</td>
             <td class="p-3 text-xs">${detRoomHtml}</td>
@@ -5458,6 +5684,7 @@
                 class="px-2.5 py-1.5 text-xs ${it.HasImage ? 'bg-blue-600 hover:bg-blue-700 text-white' : 'bg-slate-100 hover:bg-slate-200 text-slate-700'} rounded-lg font-bold">
                 ${it.HasImage ? 'Xem ảnh / Sửa' : 'Cập nhật'}
               </button>
+              ${it.IsUpdated ? `<button type="button" onclick="openResetResidenceModal('${esc(it.StudentId)}')" class="px-2.5 py-1.5 text-xs bg-amber-100 hover:bg-amber-200 text-amber-900 rounded-lg font-bold" title="Gỡ hồ sơ này & yêu cầu sinh viên cập nhật lại">Gỡ / Làm lại</button>` : ''}
               <button type="button" onclick="sendResidenceEmailOneUI('${esc(it.StudentId)}', 'DE_NGHI')"
                 class="px-2.5 py-1.5 text-xs bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 rounded-lg font-bold">
                 Đề nghị
@@ -5470,10 +5697,13 @@
           </tr>
         `;
       }).join('');
+
+      updateResFilterEmailButtonLabels(list);
     }
 
     function toggleAllResCheckboxes(checked) {
       document.querySelectorAll('.res-stu-chk').forEach(c => c.checked = checked);
+      updateResFilterEmailButtonLabels(getFilteredAdminResidenceItems());
     }
 
     async function populateResModalImageAndAi(studentId, itemObj) {
@@ -5513,6 +5743,20 @@
       }
     }
 
+    async function openStudentOwnProofModal() {
+      const s = STATE.studentProfile;
+      const rep = STATE.studentResidenceReport;
+      if (!s || !rep) return;
+      document.getElementById('resModalStudentId').value = s.StudentId;
+      document.getElementById('resModalSubHeader').textContent = `${s.FullName} (${s.Mssv || '-'}) • Phòng KTX: ${s.Room || '-'}`;
+      document.getElementById('resModalEditSection').classList.add('hidden');
+      document.getElementById('resModalSyncWrap').classList.add('hidden');
+      document.getElementById('btnSaveResModal').classList.add('hidden');
+      document.getElementById('btnResetResModal')?.classList.add('hidden');
+      await populateResModalImageAndAi(s.StudentId, rep);
+      openModal('resProofModal');
+    }
+
     async function openResProofModal(studentId) {
       const it = (STATE.adminResidenceItems || []).find(x => x.StudentId === studentId);
       if (!it) return;
@@ -5521,11 +5765,12 @@
       document.getElementById('resModalEditSection').classList.remove('hidden');
       document.getElementById('resModalSyncWrap').classList.remove('hidden');
       document.getElementById('btnSaveResModal').classList.remove('hidden');
+      document.getElementById('btnResetResModal')?.classList.toggle('hidden', !it.IsUpdated);
 
       document.getElementById('resModalHasTemp').value = it.HasTempRes === 'CHUA_CO' ? 'CHUA_CO' : 'DA_CO';
       document.getElementById('resModalRoom').value = it.DetectedRoom || it.CurrentRoom || '';
       document.getElementById('resModalExpiry').value = it.DetectedExpiry || '';
-      document.getElementById('resModalPermanentAddress').value = it.PermanentAddress || '';
+      document.getElementById('resModalPermanentAddress').value = cleanPermanentAddressResult_(it.PermanentAddress || '');
       document.getElementById('resModalSyncStu').checked = true;
 
       openModal('resProofModal');
@@ -5537,11 +5782,11 @@
       const hasTempRes = document.getElementById('resModalHasTemp').value;
       const detectedRoom = document.getElementById('resModalRoom').value.trim().toUpperCase();
       const detectedExpiry = document.getElementById('resModalExpiry').value.trim();
-      const permanentAddress = document.getElementById('resModalPermanentAddress').value.trim();
+      const permanentAddress = cleanPermanentAddressResult_(document.getElementById('resModalPermanentAddress').value);
       const syncToStudent = document.getElementById('resModalSyncStu').checked;
 
       try {
-        showLoading('Đang lưu chỉnh sửa Tình hình tạm trú...');
+        showLoading('Đang lưu & đồng bộ sang Data Sinh viên...');
         const res = await runGAS('apiAdminUpdateResidenceReport', STATE.token, {
           studentId, hasTempRes, detectedRoom, detectedExpiry, permanentAddress, syncToStudent
         });
@@ -5555,6 +5800,52 @@
       }
     }
 
+    // ----------------- ADMIN GỠ HỒ SƠ & YÊU CẦU CẬP NHẬT LẠI -----------------
+    function openResetResidenceModal(studentId) {
+      const it = (STATE.adminResidenceItems || []).find(x => x.StudentId === studentId);
+      if (!it) return;
+      document.getElementById('resResetStudentId').value = it.StudentId;
+      document.getElementById('resResetStudentSummary').innerHTML =
+        `<b>Sinh viên:</b> ${esc(it.FullName)} (${esc(it.Mssv || '-')}) — <b>Phòng:</b> ${esc(it.CurrentRoom || '-')}<br/>` +
+        `<b>Email nhận thông báo:</b> ${it.Email ? `<span class="font-mono text-blue-900">${esc(it.Email)}</span>` : '<span class="text-rose-700 font-bold">Chưa có Email</span>'}`;
+      document.getElementById('resResetReasonInput').value = '';
+      document.getElementById('resResetSendMailChk').checked = Boolean(it.Email && it.Email.includes('@'));
+      openModal('resResetModal');
+    }
+
+    function openResetResidenceModalFromDetail() {
+      const sid = document.getElementById('resModalStudentId').value;
+      closeModal('resProofModal');
+      if (sid) openResetResidenceModal(sid);
+    }
+
+    function setResResetPreset(txt) {
+      document.getElementById('resResetReasonInput').value = txt;
+    }
+
+    async function confirmResetResidenceReport() {
+      const sid = document.getElementById('resResetStudentId').value;
+      if (!sid) return;
+      const reason = document.getElementById('resResetReasonInput').value.trim();
+      const sendEmail = document.getElementById('resResetSendMailChk').checked;
+      try {
+        showLoading('Đang gỡ hồ sơ & gửi thông báo yêu cầu cập nhật lại...');
+        const res = await runGAS('apiAdminResetResidenceReport', STATE.token, {
+          studentIds: [sid],
+          reason,
+          sendEmail
+        });
+        toast(res.message);
+        closeModal('resResetModal');
+        await loadAdminResidenceOverview(false);
+      } catch (err) {
+        toast(err.message, 'error');
+      } finally {
+        hideLoading();
+      }
+    }
+
+    // ----------------- GỬI EMAIL THEO CÁ NHÂN / TÍCH CHỌN / DANH SÁCH LỌC THEO DÃY -----------------
     async function sendResidenceEmailOneUI(studentId, mode) {
       const it = (STATE.adminResidenceItems || []).find(x => x.StudentId === studentId);
       if (!it) return;
@@ -5564,7 +5855,7 @@
       }
       const label = mode === 'NHAC_NHO' ? 'NHẮC CẬP NHẬT' : 'ĐỀ NGHỊ CẬP NHẬT';
       const note = await uiPrompt(
-        `Gửi email ${label} Tình hình tạm trú tới ${it.FullName} (${it.Email}).\nLiên kết trong mail tự động trỏ về https://tamtru.ktxhcmue.com.\nNhập ghi chú kèm theo (nếu có):`,
+        `Gửi email ${label} Tình hình tạm trú tới ${it.FullName} (${it.Email}).\nLiên kết trong mail trỏ về https://tamtru.ktxhcmue.com.\nNhập ghi chú kèm theo (nếu có):`,
         '',
         `Gửi mail ${label.toLowerCase()}`,
         'Lời nhắn tùy chọn...'
@@ -5586,24 +5877,48 @@
       }
     }
 
-    async function sendResidenceEmailsBulkUI(mode) {
-      const ids = Array.from(document.querySelectorAll('.res-stu-chk:checked')).map(c => c.value);
-      if (ids.length === 0) {
-        toast('Vui lòng tích chọn ít nhất 1 sinh viên trong bảng để gửi email.', 'warn');
-        return;
+    async function sendResidenceEmailsByFilterUI(mode) {
+      const checkedIds = Array.from(document.querySelectorAll('.res-stu-chk:checked')).map(c => c.value);
+      let targetIds = [];
+      let scopeDesc = '';
+
+      if (checkedIds.length > 0) {
+        targetIds = checkedIds;
+        scopeDesc = `${checkedIds.length} sinh viên đã tích chọn`;
+      } else {
+        const filtered = getFilteredAdminResidenceItems().filter(x => x.Email && x.Email.includes('@'));
+        const candidates = mode === 'NHAC_NHO'
+          ? filtered.filter(x => !x.IsUpdated)
+          : filtered;
+        if (candidates.length === 0) {
+          toast(mode === 'NHAC_NHO'
+            ? 'Không có sinh viên nào "Chưa cập nhật" (có Email) trong bộ lọc hiện tại.'
+            : 'Không có sinh viên nào (có Email) trong bộ lọc hiện tại.', 'warn');
+          return;
+        }
+        targetIds = candidates.map(x => x.StudentId);
+        const blk = document.getElementById('resFilterBlock')?.value || 'ALL';
+        const rm = document.getElementById('resFilterRoom')?.value || 'ALL';
+        const areaTxt = rm !== 'ALL' ? `Phòng ${rm}` : (blk !== 'ALL' ? `Dãy ${blk}` : 'danh sách đang lọc');
+        scopeDesc = `${targetIds.length} sinh viên thuộc ${areaTxt}`;
       }
-      const label = mode === 'NHAC_NHO' ? 'NHẮC NHỞ CẬP NHẬT' : 'ĐỀ NGHỊ CẬP NHẬT';
+
+      const label = mode === 'NHAC_NHO' ? 'NHẮC CẬP NHẬT' : 'ĐỀ NGHỊ CẬP NHẬT';
+      const quotaNote = STATE.remainingMailQuota !== null
+        ? `\n(Hạn mức gửi mail còn lại hôm nay: ${STATE.remainingMailQuota} lượt)`
+        : '';
       const note = await uiPrompt(
-        `Gửi email ${label} Tình hình tạm trú cho ${ids.length} sinh viên đã chọn (kèm liên kết https://tamtru.ktxhcmue.com).\nNhập lời nhắn thêm (tùy chọn):`,
+        `Hệ thống sẽ gửi Email ${label} Tình hình tạm trú tới ${scopeDesc}.${quotaNote}\nMẹo: Chọn lọc theo từng Dãy (Dãy A, B, C...) để gửi từng đợt gọn nhẹ.\nNhập lời nhắn thêm (tùy chọn):`,
         '',
-        `Gửi Email ${label.toLowerCase()} hàng loạt`,
+        `Gửi Email ${label.toLowerCase()} (${targetIds.length} SV)`,
         'Lời nhắn tùy chọn...'
       );
       if (note === null) return;
+
       try {
-        showLoading(`Đang gửi email ${label.toLowerCase()} cho ${ids.length} sinh viên...`);
+        showLoading(`Đang gửi email ${label.toLowerCase()} tới ${targetIds.length} sinh viên...`);
         const res = await runGAS('apiSendResidenceUpdateEmails', STATE.token, {
-          studentIds: ids,
+          studentIds: targetIds,
           mode,
           customNote: note
         });
@@ -5616,33 +5931,12 @@
       }
     }
 
+    async function sendResidenceEmailsBulkUI(mode) {
+      return sendResidenceEmailsByFilterUI(mode);
+    }
+
     async function sendResidenceEmailsToFilteredUnupdatedUI() {
-      const targets = getFilteredAdminResidenceItems().filter(x => !x.IsUpdated && x.Email && x.Email.includes('@'));
-      if (targets.length === 0) {
-        toast('Không có sinh viên nào "Chưa cập nhật" (có Email) trong danh sách đang lọc.', 'warn');
-        return;
-      }
-      const note = await uiPrompt(
-        `Hệ thống sẽ gửi Email NHẮC CẬP NHẬT Tình hình tạm trú cho toàn bộ ${targets.length} sinh viên CHƯA CẬP NHẬT trong bộ lọc hiện tại.\nNhập lời nhắn thêm (tùy chọn):`,
-        '',
-        `Nhắc cập nhật ${targets.length} sinh viên chưa khai báo`,
-        'VD: Đề nghị hoàn thành trước 17h00...'
-      );
-      if (note === null) return;
-      try {
-        showLoading(`Đang gửi email nhắc cập nhật cho ${targets.length} sinh viên...`);
-        const res = await runGAS('apiSendResidenceUpdateEmails', STATE.token, {
-          studentIds: targets.map(t => t.StudentId),
-          mode: 'NHAC_NHO',
-          customNote: note
-        });
-        toast(res.message);
-        await loadAdminResidenceOverview(false);
-      } catch (err) {
-        toast(err.message, 'error');
-      } finally {
-        hideLoading();
-      }
+      return sendResidenceEmailsByFilterUI('NHAC_NHO');
     }
 
     function exportResidenceStatusExcel() {
@@ -5665,14 +5959,16 @@
         'Số định danh (CCCD)': it.Cccd || '',
         'Số điện thoại': it.Phone || '',
         'Email': it.Email || '',
+        'Dãy nhà': it.RoomBlock ? ('Dãy ' + it.RoomBlock) : '',
         'Phòng KTX hiện tại': it.CurrentRoom || '',
         'Đã cập nhật tình hình': it.IsUpdated ? 'Đã cập nhật' : 'Chưa cập nhật',
         'Đã có thông tin tạm trú': !it.IsUpdated ? 'Chưa khai báo' : (it.HasTempRes === 'DA_CO' ? 'Đã có tạm trú' : 'Chưa có tạm trú'),
+        'Trạng thái Data SV': it.DataSvTempStatus || '',
         'Phòng tạm trú (AI phân tích)': it.DetectedRoom || '',
         'Đối chiếu phòng': it.RoomMismatch ? ('Lệch phòng (KTX: ' + it.CurrentRoom + ')') : (it.HasTempRes === 'DA_CO' ? 'Khớp phòng' : ''),
         'Ngày hết hạn tạm trú': it.DetectedExpiry || '',
         'Tình trạng thời hạn': expStateLabel[it.ExpiryState] || '',
-        'Địa chỉ thường trú (AI ghi nhận)': it.PermanentAddress || '',
+        'Địa chỉ thường trú (AI ghi nhận)': cleanPermanentAddressResult_(it.PermanentAddress || ''),
         'Số lần gửi mail nhắc': it.RemindCount || 0,
         'Lần nhắc gần nhất': it.LastRemindAt || '',
         'Thời gian SV cập nhật': it.UpdatedAt || '',
@@ -5682,17 +5978,20 @@
       const ws = XLSX.utils.json_to_sheet(rows);
       ws['!cols'] = [
         { wch: 6 }, { wch: 15 }, { wch: 25 }, { wch: 12 }, { wch: 9 },
-        { wch: 16 }, { wch: 13 }, { wch: 28 }, { wch: 14 }, { wch: 18 },
-        { wch: 20 }, { wch: 16 }, { wch: 20 }, { wch: 16 }, { wch: 20 },
-        { wch: 42 }, { wch: 14 }, { wch: 18 }, { wch: 18 }, { wch: 25 }
+        { wch: 16 }, { wch: 13 }, { wch: 28 }, { wch: 10 }, { wch: 14 },
+        { wch: 18 }, { wch: 20 }, { wch: 30 }, { wch: 16 }, { wch: 20 },
+        { wch: 16 }, { wch: 20 }, { wch: 42 }, { wch: 14 }, { wch: 18 },
+        { wch: 18 }, { wch: 25 }
       ];
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, 'TinhHinhTamTru');
       const dStr = new Date().toISOString().slice(0, 10);
+      const blk = document.getElementById('resFilterBlock')?.value || 'ALL';
       const updVal = document.getElementById('resFilterUpdated')?.value || 'ALL';
-      const prefix = updVal === 'CHUA_CAP_NHAT'
+      let prefix = updVal === 'CHUA_CAP_NHAT'
         ? 'DS_SinhVien_ChuaCapNhat_TinhHinhTamTru'
         : 'ThongKe_TinhHinhTamTru_KTX_HCMUE';
+      if (blk !== 'ALL') prefix += '_Day_' + blk;
       XLSX.writeFile(wb, `${prefix}_${dStr}.xlsx`);
       toast(`Đã xuất file Excel thống kê Tình hình tạm trú (${list.length} sinh viên)!`);
     }
