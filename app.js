@@ -4,13 +4,24 @@
     const DEFAULT_GAS_EXEC_URL = 'https://script.google.com/macros/s/AKfycbyjOiDuKgZujQa2GaeKu4erGsxk0FriGNibACBQbMaSUO1VzAsOKBa9qGbVLyEEXe3b/exec';
 
     function safeGetStorage(key) {
+      try {
+        const sVal = window.sessionStorage.getItem(key);
+        if (sVal) return sVal;
+      } catch (e) {}
       try { return window.localStorage.getItem(key) || ''; } catch (e) { return ''; }
     }
-    function safeSetStorage(key, val) {
-      try { window.localStorage.setItem(key, val); } catch (e) {}
+    function safeSetStorage(key, val, persist30Days = true) {
+      if (persist30Days) {
+        try { window.localStorage.setItem(key, val); } catch (e) {}
+        try { window.sessionStorage.removeItem(key); } catch (e) {}
+      } else {
+        try { window.sessionStorage.setItem(key, val); } catch (e) {}
+        try { window.localStorage.removeItem(key); } catch (e) {}
+      }
     }
     function safeRemoveStorage(key) {
       try { window.localStorage.removeItem(key); } catch (e) {}
+      try { window.sessionStorage.removeItem(key); } catch (e) {}
     }
 
     const STATE = {
@@ -264,9 +275,11 @@
           ApprovedAt: ''
         }
       ],
+      staffOtpCode: '682419',
+      activeStaffUser: 'admin',
       users: [
-        { Username: 'admin', FullName: 'Quản trị viên KTX Trường ĐH Sư phạm TP.HCM', Role: 'ADMIN', Status: 'ACTIVE', LastLogin: '11/12/2026 08:45:00' },
-        { Username: 'chuyenvien', FullName: 'Chuyên viên Quản lý Hồ sơ KTX', Role: 'STAFF', Status: 'ACTIVE', LastLogin: '10/12/2026 16:20:00' }
+        { Username: 'admin', FullName: 'Quản trị viên KTX Trường ĐH Sư phạm TP.HCM', Email: 'quantri.ktx@hcmue.edu.vn', Role: 'ADMIN', Status: 'ACTIVE', LastLogin: '11/12/2026 08:45:00' },
+        { Username: 'chuyenvien', FullName: 'Chuyên viên Quản lý Hồ sơ KTX', Email: 'chuyenvien.ktx@hcmue.edu.vn', Role: 'STAFF', Status: 'ACTIVE', LastLogin: '10/12/2026 16:20:00' }
       ],
       logs: [
         { Timestamp: '11/12/2026 08:45:12', Username: 'admin', Role: 'ADMIN', Action: 'HARDEN_SPREADSHEET_100', Target: 'ALL_SHEETS', Detail: 'Khóa bảo vệ 9/9 sheet, ẩn 3 sheet hệ thống, bật 100% OTP Email' },
@@ -366,12 +379,79 @@
             if (fnName === 'apiLogin') {
               const u = String(args[0] || '').trim().toLowerCase();
               const p = String(args[1] || '');
-              if ((u === 'admin' && p) || u === 'chuyenvien') {
-                const role = u === 'chuyenvien' ? 'STAFF' : 'ADMIN';
-                const user = { username: u, fullName: role === 'ADMIN' ? 'Quản trị viên KTX HCMUE' : 'Chuyên viên Quản lý Hồ sơ', role, studentId: '' };
-                return resolve({ ok: true, token: 'SES.DEMO_ADMIN.HMAC', user, config: { ...DEMO_DB.config } });
+              const directQuick = Boolean(args[2] && args[2].__demoQuickBypass);
+              const hit = DEMO_DB.users.find(x => x.Username.toLowerCase() === u || (x.Email && x.Email.toLowerCase() === u));
+              if (hit && p) {
+                if (directQuick) {
+                  const user = { username: hit.Username, fullName: hit.FullName, email: hit.Email, role: hit.Role, studentId: '', trusted30d: true };
+                  return resolve({ ok: true, token: 'SES.DEMO_ADMIN.HMAC', user, config: { ...DEMO_DB.config } });
+                }
+                if (!hit.Email) {
+                  return resolve({
+                    ok: true,
+                    requireStaffEmailSetup: true,
+                    setupTicket: 'DEMO_SETUP_' + hit.Username,
+                    username: hit.Username,
+                    fullName: hit.FullName,
+                    role: hit.Role,
+                    suggestedEmail: 'quantri.ktx@hcmue.edu.vn',
+                    message: 'Vui lòng bổ sung Email bảo mật để nhận mã OTP đăng nhập.'
+                  });
+                }
+                DEMO_DB.activeStaffUser = hit.Username;
+                DEMO_DB.staffOtpCode = String(Math.floor(100000 + Math.random() * 900000));
+                toast('Mã OTP Quản trị mô phỏng gửi tới ' + hit.Email + ' là: ' + DEMO_DB.staffOtpCode, 'success');
+                return resolve({
+                  ok: true,
+                  requireStaffOtp: true,
+                  challengeId: 'DEMO_STAFF_OTP',
+                  maskedEmail: demoMaskEmail(hit.Email),
+                  staffHint: hit.FullName + ' (' + hit.Role + ')',
+                  expiresIn: 300,
+                  cooldownSeconds: 60
+                });
               }
               return resolve({ ok: false, message: 'Trong chế độ xem trước, dùng tài khoản "admin" (mật khẩu bất kỳ) hoặc bấm nút "Vào nhanh Admin".' });
+            }
+            if (fnName === 'apiRequestStaffEmailSetupOtp') {
+              const em = String(args[1] || '').trim();
+              const hit = DEMO_DB.users.find(x => x.Username === DEMO_DB.activeStaffUser) || DEMO_DB.users[0];
+              hit.Email = em;
+              DEMO_DB.staffOtpCode = String(Math.floor(100000 + Math.random() * 900000));
+              toast('Mã OTP xác nhận Email Quản trị ' + em + ' là: ' + DEMO_DB.staffOtpCode, 'success');
+              return resolve({
+                ok: true,
+                requireStaffOtp: true,
+                challengeId: 'DEMO_STAFF_OTP',
+                maskedEmail: demoMaskEmail(em),
+                staffHint: hit.FullName + ' (' + hit.Role + ')',
+                expiresIn: 300,
+                cooldownSeconds: 60
+              });
+            }
+            if (fnName === 'apiResendStaffLoginOtp') {
+              const hit = DEMO_DB.users.find(x => x.Username === DEMO_DB.activeStaffUser) || DEMO_DB.users[0];
+              DEMO_DB.staffOtpCode = String(Math.floor(100000 + Math.random() * 900000));
+              toast('Mã OTP Quản trị mới gửi tới ' + hit.Email + ' là: ' + DEMO_DB.staffOtpCode, 'success');
+              return resolve({
+                ok: true,
+                requireStaffOtp: true,
+                challengeId: 'DEMO_STAFF_OTP',
+                maskedEmail: demoMaskEmail(hit.Email),
+                staffHint: hit.FullName + ' (' + hit.Role + ')',
+                expiresIn: 300,
+                cooldownSeconds: 60
+              });
+            }
+            if (fnName === 'apiVerifyStaffLoginOtp') {
+              const code = String(args[1] || '').trim();
+              const trust30d = args[2] !== false;
+              if (code !== DEMO_DB.staffOtpCode && code !== '123456') {
+                return resolve({ ok: false, message: 'Mã OTP chưa đúng. Trong bản xem trước, hãy nhập mã ' + DEMO_DB.staffOtpCode + '.' });
+              }
+              const hit = DEMO_DB.users.find(x => x.Username === DEMO_DB.activeStaffUser) || DEMO_DB.users[0];
+              const user = { username: hit.Username, fullName: hit.FullName, email: hit.Email, role: hit.Role, studentId: '', trusted30d: trust30d };
+              return resolve({ ok: true, token: 'SES.DEMO_ADMIN.HMAC', remember30d: trust30d, expiresInDays: trust30d ? 30 : 0, user, config: { ...DEMO_DB.config } });
             }
             if (fnName === 'apiGetSession') {
               const tok = String(args[0] || '');
@@ -576,9 +656,10 @@
                 ok: true,
                 approvedCount,
                 skippedCount,
+                mailSentCount: approvedCount,
                 approvedAt: nowStr,
                 updatedItems,
-                message: 'Đã duyệt & cập nhật sang Data Sinh viên cho ' + approvedCount + ' hồ sơ' + (skippedCount > 0 ? (' (bỏ qua ' + skippedCount + ' SV chưa gửi).') : '!')
+                message: 'Đã phê duyệt & cập nhật Data Sinh viên cho ' + approvedCount + ' hồ sơ (đã gửi ' + approvedCount + ' email xác nhận phê duyệt cho sinh viên)!'
               });
             }
             if (fnName === 'apiAdminResetResidenceReport') {
@@ -812,9 +893,14 @@
             if (fnName === 'apiGetHeadChanges') return resolve({ ok: true, items: [...DEMO_DB.headChanges] });
             if (fnName === 'apiGetUsers') return resolve({ ok: true, users: [...DEMO_DB.users] });
             if (fnName === 'apiSaveUser') {
-              const u = args[1];
-              DEMO_DB.users.push({ Username: u.Username, FullName: u.FullName, Role: u.Role, Status: 'ACTIVE', LastLogin: '-' });
-              return resolve({ ok: true, message: 'Đã lưu tài khoản nội bộ với băm HMAC-SHA256.' });
+              const u = args[1] || {};
+              const idx = DEMO_DB.users.findIndex(x => x.Username.toLowerCase() === String(u.Username || '').toLowerCase());
+              if (idx >= 0) {
+                DEMO_DB.users[idx] = { ...DEMO_DB.users[idx], FullName: u.FullName, Email: u.Email || DEMO_DB.users[idx].Email, Role: u.Role };
+              } else {
+                DEMO_DB.users.push({ Username: u.Username, FullName: u.FullName, Email: u.Email || '', Role: u.Role, Status: 'ACTIVE', LastLogin: '-' });
+              }
+              return resolve({ ok: true, message: 'Đã lưu tài khoản nội bộ & Email nhận OTP thành công.' });
             }
             if (fnName === 'apiGetConfig') return resolve({ ok: true, config: { ...DEMO_DB.config } });
             if (fnName === 'apiSaveConfig') {
@@ -991,7 +1077,8 @@
     function switchLoginAuthMode(mode) {
       const isStudent = mode === 'STUDENT_OTP';
       document.getElementById('studentOtpAuthPanel').classList.toggle('hidden', !isStudent);
-      document.getElementById('loginForm').classList.toggle('hidden', isStudent);
+      const staffWrap = document.getElementById('staffAuthWrap') || document.getElementById('loginForm');
+      if (staffWrap) staffWrap.classList.toggle('hidden', isStudent);
       document.getElementById('authModeStudentBtn').className = isStudent
         ? 'flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition bg-white text-blue-900 shadow-sm'
         : 'flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold transition text-slate-600 hover:text-slate-900';
@@ -1005,10 +1092,10 @@
       inp.type = inp.type === 'password' ? 'text' : 'password';
     }
 
-    function initOtpInputsBehavior() {
+    function bindSixDigitOtpRow(prefix) {
       const boxes = [];
       for (let i = 0; i < 6; i++) {
-        const el = document.getElementById('otpDigit' + i);
+        const el = document.getElementById(prefix + i);
         if (el) boxes.push(el);
       }
       boxes.forEach((box, idx) => {
@@ -1033,6 +1120,11 @@
           boxes[focusIdx].focus();
         });
       });
+    }
+
+    function initOtpInputsBehavior() {
+      bindSixDigitOtpRow('otpDigit');
+      bindSixDigitOtpRow('staffOtpDigit');
     }
 
     function collectOtpCodeFromBoxes() {
@@ -1158,13 +1250,13 @@
     async function quickDemoLoginAdmin() {
       STATE.isPreviewDemo = true;
       showLoading('Đang mở không gian Quản trị viên...');
-      const res = await runGAS('apiLogin', 'admin', 'Admin@123');
+      const res = await runGAS('apiLogin', 'admin', 'Admin@123', { __demoQuickBypass: true });
       hideLoading();
-      if (res && res.ok) {
+      if (res && res.ok && res.token) {
         STATE.token = res.token;
         STATE.user = res.user;
         STATE.config = res.config || {};
-        safeSetStorage('ktx_ct01_token', res.token);
+        safeSetStorage('ktx_ct01_token', res.token, true);
         enterApp();
       }
     }
@@ -1293,7 +1385,117 @@
       }
     });
 
-    // Submit Đăng nhập Quản trị / Chuyên viên
+    // ----------------- XÁC THỰC 2 LỚP OTP EMAIL QUẢN TRỊ & LƯU PHIÊN 30 NGÀY -----------------
+    STATE.staffOtpChallengeId = '';
+    STATE.staffSetupTicket = '';
+    STATE.staffOtpTimerId = null;
+    STATE.staffOtpResendTimerId = null;
+
+    function stopStaffOtpTimers() {
+      if (STATE.staffOtpTimerId) { clearInterval(STATE.staffOtpTimerId); STATE.staffOtpTimerId = null; }
+      if (STATE.staffOtpResendTimerId) { clearInterval(STATE.staffOtpResendTimerId); STATE.staffOtpResendTimerId = null; }
+    }
+
+    function collectStaffOtpCode() {
+      let code = '';
+      for (let i = 0; i < 6; i++) {
+        code += String(document.getElementById('staffOtpDigit' + i)?.value || '').trim();
+      }
+      return code;
+    }
+
+    function clearStaffOtpBoxes() {
+      for (let i = 0; i < 6; i++) {
+        const el = document.getElementById('staffOtpDigit' + i);
+        if (el) el.value = '';
+      }
+    }
+
+    function backToStaffPasswordStep() {
+      stopStaffOtpTimers();
+      STATE.staffOtpChallengeId = '';
+      STATE.staffSetupTicket = '';
+      document.getElementById('staffEmailSetupForm')?.classList.add('hidden');
+      document.getElementById('staffOtpVerifyForm')?.classList.add('hidden');
+      document.getElementById('loginForm')?.classList.remove('hidden');
+      document.getElementById('loginError')?.classList.add('hidden');
+      document.getElementById('staffOtpVerifyError')?.classList.add('hidden');
+      document.getElementById('staffSetupEmailError')?.classList.add('hidden');
+    }
+
+    function showStaffOtpStepUI(res) {
+      STATE.staffOtpChallengeId = res.challengeId;
+      document.getElementById('loginForm')?.classList.add('hidden');
+      document.getElementById('staffEmailSetupForm')?.classList.add('hidden');
+      document.getElementById('staffOtpVerifyForm')?.classList.remove('hidden');
+      document.getElementById('staffOtpVerifyError')?.classList.add('hidden');
+      document.getElementById('staffOtpAccountHint').textContent = res.staffHint || 'Xác thực OTP Quản trị viên';
+      document.getElementById('staffOtpMaskedEmail').textContent = res.maskedEmail || '';
+      clearStaffOtpBoxes();
+
+      // Trong chế độ xem trước độc lập, điền sẵn mã OTP mô phỏng để dễ kiểm thử
+      if ((STATE.isPreviewDemo || isIsolatedPreviewEnvironment()) && DEMO_DB.staffOtpCode) {
+        for (let i = 0; i < 6; i++) {
+          const b = document.getElementById('staffOtpDigit' + i);
+          if (b) b.value = DEMO_DB.staffOtpCode[i] || '';
+        }
+      }
+
+      stopStaffOtpTimers();
+      let remain = res.expiresIn || 300;
+      let cooldown = res.cooldownSeconds || 60;
+      const expEl = document.getElementById('staffOtpCountdownText');
+      const resendBtn = document.getElementById('btnResendStaffOtp');
+
+      const renderTimers = () => {
+        if (expEl) {
+          const mm = String(Math.floor(remain / 60)).padStart(2, '0');
+          const ss = String(remain % 60).padStart(2, '0');
+          expEl.textContent = mm + ':' + ss;
+        }
+        if (resendBtn) {
+          resendBtn.disabled = cooldown > 0;
+          resendBtn.textContent = cooldown > 0 ? `Gửi lại mã (${cooldown}s)` : 'Gửi lại mã OTP mới';
+        }
+      };
+      renderTimers();
+
+      STATE.staffOtpTimerId = setInterval(() => {
+        if (remain > 0) { remain--; renderTimers(); }
+        else { clearInterval(STATE.staffOtpTimerId); STATE.staffOtpTimerId = null; }
+      }, 1000);
+      STATE.staffOtpResendTimerId = setInterval(() => {
+        if (cooldown > 0) { cooldown--; renderTimers(); }
+        else { clearInterval(STATE.staffOtpResendTimerId); STATE.staffOtpResendTimerId = null; }
+      }, 1000);
+
+      refreshIcons();
+      setTimeout(() => document.getElementById('staffOtpDigit0')?.focus(), 70);
+    }
+
+    async function resendStaffLoginOtpUI() {
+      if (!STATE.staffOtpChallengeId) return;
+      const errBox = document.getElementById('staffOtpVerifyError');
+      errBox.classList.add('hidden');
+      try {
+        showLoading('Hệ thống đang gửi lại mã OTP Quản trị...');
+        const res = await runGAS('apiResendStaffLoginOtp', STATE.staffOtpChallengeId);
+        if (!res || !res.ok) {
+          errBox.textContent = (res && res.message) || 'Không thể gửi lại mã OTP.';
+          errBox.classList.remove('hidden');
+          return;
+        }
+        toast(res.message || 'Đã gửi lại mã OTP mới qua Email!');
+        showStaffOtpStepUI(res);
+      } catch (err) {
+        errBox.textContent = err.message;
+        errBox.classList.remove('hidden');
+      } finally {
+        hideLoading();
+      }
+    }
+
+    // Submit Bước 1: Mật khẩu Quản trị / Chuyên viên -> Bắt buộc chuyển sang xác thực OTP Email
     document.getElementById('loginForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const errBox = document.getElementById('loginError');
@@ -1301,7 +1503,7 @@
       const u = document.getElementById('loginUsername').value.trim();
       const p = document.getElementById('loginPassword').value;
       try {
-        showLoading('Đang xác thực tài khoản nội bộ...');
+        showLoading('Hệ thống đang kiểm tra mật khẩu & gửi mã OTP bảo mật...');
         const res = await runGAS('apiLogin', u, p);
         if (!res || !res.ok) {
           if (res && res.requireOtp) {
@@ -1314,11 +1516,101 @@
           errBox.classList.remove('hidden');
           return;
         }
+
+        // Trường hợp tài khoản quản trị lần đầu chưa có Email -> Mở bước đăng ký Email nhận OTP
+        if (res.requireStaffEmailSetup) {
+          STATE.staffSetupTicket = res.setupTicket;
+          document.getElementById('loginForm').classList.add('hidden');
+          document.getElementById('staffEmailSetupForm').classList.remove('hidden');
+          document.getElementById('staffSetupEmailError').classList.add('hidden');
+          document.getElementById('staffSetupAccountHint').textContent =
+            `Tài khoản "${res.username}" (${res.fullName}) chưa gắn Email. Vui lòng nhập Email của bạn để nhận mã OTP bảo mật mỗi lần đăng nhập.`;
+          document.getElementById('staffSetupEmailInput').value = res.suggestedEmail || '';
+          refreshIcons();
+          setTimeout(() => document.getElementById('staffSetupEmailInput')?.focus(), 70);
+          return;
+        }
+
+        // Trường hợp chuẩn: Đã gửi mã OTP 6 chữ số tới Email Quản trị / Chuyên viên
+        if (res.requireStaffOtp && res.challengeId) {
+          toast(res.message || 'Đã gửi mã OTP 6 số tới Email quản trị của bạn!');
+          showStaffOtpStepUI(res);
+          return;
+        }
+
+        // Fallback nếu có token trực tiếp
+        if (res.token) {
+          STATE.token = res.token;
+          STATE.user = res.user;
+          STATE.config = res.config || {};
+          safeSetStorage('ktx_ct01_token', res.token, true);
+          applyBrandingFromConfig(STATE.config);
+          enterApp();
+        }
+      } catch (err) {
+        errBox.textContent = err.message;
+        errBox.classList.remove('hidden');
+      } finally {
+        hideLoading();
+      }
+    });
+
+    // Submit Bước 1B: Gửi OTP xác nhận Email Quản trị lần đầu
+    document.getElementById('staffEmailSetupForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errBox = document.getElementById('staffSetupEmailError');
+      errBox.classList.add('hidden');
+      const email = document.getElementById('staffSetupEmailInput').value.trim();
+      try {
+        showLoading('Hệ thống đang gửi mã OTP xác nhận Email Quản trị...');
+        const res = await runGAS('apiRequestStaffEmailSetupOtp', STATE.staffSetupTicket, email);
+        if (!res || !res.ok) {
+          errBox.textContent = (res && res.message) || 'Không thể gửi mã OTP.';
+          errBox.classList.remove('hidden');
+          if (res && res.expiredSetup) setTimeout(backToStaffPasswordStep, 1800);
+          return;
+        }
+        toast(res.message || 'Đã gửi mã OTP tới Email của bạn!');
+        showStaffOtpStepUI(res);
+      } catch (err) {
+        errBox.textContent = err.message;
+        errBox.classList.remove('hidden');
+      } finally {
+        hideLoading();
+      }
+    });
+
+    // Submit Bước 2: Xác thực 6 số OTP Quản trị & Lưu phiên 30 ngày nếu trình duyệt đã xác nhận
+    document.getElementById('staffOtpVerifyForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errBox = document.getElementById('staffOtpVerifyError');
+      errBox.classList.add('hidden');
+      const code = collectStaffOtpCode();
+      if (code.length !== 6) {
+        errBox.textContent = 'Vui lòng nhập đầy đủ mã OTP gồm 6 chữ số từ Email.';
+        errBox.classList.remove('hidden');
+        return;
+      }
+      const remember30d = document.getElementById('chkStaffRemember30d').checked;
+      try {
+        showLoading('Hệ thống đang xác thực OTP Quản trị...');
+        const res = await runGAS('apiVerifyStaffLoginOtp', STATE.staffOtpChallengeId, code, remember30d);
+        if (!res || !res.ok) {
+          errBox.textContent = (res && res.message) || 'Mã OTP không chính xác.';
+          errBox.classList.remove('hidden');
+          return;
+        }
+        stopStaffOtpTimers();
         STATE.token = res.token;
         STATE.user = res.user;
         STATE.config = res.config || {};
-        safeSetStorage('ktx_ct01_token', res.token);
+        // Nếu trình duyệt đã được xác nhận tin cậy -> Lưu bền vững 30 ngày trong localStorage; ngược lại chỉ giữ trong phiên trình duyệt hiện tại
+        safeSetStorage('ktx_ct01_token', res.token, remember30d);
+        backToStaffPasswordStep();
         applyBrandingFromConfig(STATE.config);
+        toast(remember30d
+          ? 'Xác thực OTP thành công! Đã lưu phiên đăng nhập 30 ngày trên trình duyệt này.'
+          : 'Xác thực OTP thành công!');
         enterApp();
       } catch (err) {
         errBox.textContent = err.message;
@@ -1331,6 +1623,8 @@
     async function handleLogout() {
       stopAutoRefreshTimer();
       stopOtpTimers();
+      stopStaffOtpTimers();
+      backToStaffPasswordStep();
       try { await runGAS('apiLogout', STATE.token); } catch (e) {}
       safeRemoveStorage('ktx_ct01_token');
       resetAllClientCaches();
@@ -1356,7 +1650,8 @@
       const isAdmin = STATE.user.role === 'ADMIN';
       const isAdminOrStaff = isAdmin || STATE.user.role === 'STAFF';
 
-      const roleLabel = isAdmin ? 'Quản trị viên (Toàn quyền)' : (STATE.user.role === 'STAFF' ? 'Chuyên viên kiểm tra' : 'Sinh viên • OTP Verified');
+      const otp30Tag = (isAdminOrStaff && STATE.user.trusted30d) ? ' • Phiên OTP 30 ngày' : (isAdminOrStaff ? ' • OTP Verified' : '');
+      const roleLabel = isAdmin ? ('Quản trị viên' + otp30Tag) : (STATE.user.role === 'STAFF' ? ('Chuyên viên' + otp30Tag) : 'Sinh viên • OTP Verified');
       document.getElementById('headerUserRole').textContent = roleLabel;
 
       // Ẩn nút Đổi mật khẩu và Sidebar quản trị đối với Sinh viên (vì SV dùng Passwordless OTP Email)
@@ -3769,20 +4064,26 @@
       const q = document.getElementById('filterUserSearch').value.trim().toLowerCase();
       const list = STATE.users
         .filter(u => u.Role !== 'STUDENT')
-        .filter(u => (role === 'ALL' || u.Role === role) && (!q || u.Username.toLowerCase().includes(q) || u.FullName.toLowerCase().includes(q)));
+        .filter(u => (role === 'ALL' || u.Role === role) && (!q || u.Username.toLowerCase().includes(q) || u.FullName.toLowerCase().includes(q) || (u.Email || '').toLowerCase().includes(q)));
       const tbody = document.getElementById('usersTableBody');
       if (list.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="6" class="p-8 text-center text-slate-400">Chưa có tài khoản nội bộ nào khớp bộ lọc.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="7" class="p-8 text-center text-slate-400">Chưa có tài khoản nội bộ nào khớp bộ lọc.</td></tr>`;
         return;
       }
       tbody.innerHTML = list.map(u => `
         <tr class="hover:bg-slate-50/80">
           <td class="p-3 font-mono font-bold text-slate-900">${esc(u.Username)}</td>
           <td class="p-3 font-semibold">${esc(u.FullName)}</td>
+          <td class="p-3 text-xs">
+            ${u.Email
+              ? `<span class="font-mono font-semibold text-blue-800">${esc(u.Email)}</span>`
+              : `<button type="button" onclick="openEditUserModal('${esc(u.Username)}')" class="px-2 py-0.5 rounded bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-[11px]">+ Bổ sung Email OTP</button>`}
+          </td>
           <td class="p-3"><span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${u.Role === 'ADMIN' ? 'bg-purple-100 text-purple-800' : 'bg-blue-100 text-blue-800'}">${u.Role}</span></td>
           <td class="p-3"><span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${u.Status === 'ACTIVE' ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">${u.Status}</span></td>
           <td class="p-3 text-xs text-slate-500">${esc(u.LastLogin || '-')}</td>
           <td class="p-3 text-right space-x-1 whitespace-nowrap">
+            <button type="button" onclick="openEditUserModal('${esc(u.Username)}')" class="px-2.5 py-1 text-xs bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 rounded-lg font-bold">Sửa / Email</button>
             <button type="button" onclick="resetUserPwd('${esc(u.Username)}')" class="px-2.5 py-1 text-xs bg-amber-100 hover:bg-amber-200 text-amber-900 rounded-lg font-bold">Đặt lại MK</button>
             <button type="button" onclick="toggleUserStatus('${esc(u.Username)}')" class="px-2.5 py-1 text-xs bg-slate-100 hover:bg-slate-200 rounded-lg font-bold">${u.Status === 'ACTIVE' ? 'Khóa' : 'Mở khóa'}</button>
           </td>
@@ -3791,22 +4092,57 @@
     }
 
     function openUserModal() {
-      document.getElementById('usrFormUsername').value = '';
+      const uInp = document.getElementById('usrFormUsername');
+      uInp.value = '';
+      uInp.readOnly = false;
+      uInp.classList.remove('bg-slate-100');
       document.getElementById('usrFormFullName').value = '';
+      document.getElementById('usrFormEmail').value = '';
       document.getElementById('usrFormRole').value = 'STAFF';
       document.getElementById('usrFormPassword').value = '';
+      document.getElementById('usrFormPassword').placeholder = 'Nhập mật khẩu (>= 8 ký tự)';
+      const pwdLbl = document.getElementById('usrFormPasswordLabel');
+      if (pwdLbl) pwdLbl.textContent = 'Mật khẩu bảo mật (tối thiểu 8 ký tự) *';
       openModal('userModal');
     }
+
+    function openEditUserModal(username) {
+      const u = (STATE.users || []).find(x => x.Username === username);
+      if (!u) return;
+      const uInp = document.getElementById('usrFormUsername');
+      uInp.value = u.Username;
+      uInp.readOnly = true;
+      uInp.classList.add('bg-slate-100');
+      document.getElementById('usrFormFullName').value = u.FullName || '';
+      document.getElementById('usrFormEmail').value = u.Email || '';
+      document.getElementById('usrFormRole').value = u.Role === 'ADMIN' ? 'ADMIN' : 'STAFF';
+      document.getElementById('usrFormPassword').value = '';
+      document.getElementById('usrFormPassword').placeholder = 'Để trống nếu giữ nguyên mật khẩu hiện tại';
+      const pwdLbl = document.getElementById('usrFormPasswordLabel');
+      if (pwdLbl) pwdLbl.textContent = 'Đổi mật khẩu mới (Để trống nếu không đổi)';
+      openModal('userModal');
+    }
+
     async function saveUserForm() {
+      const username = document.getElementById('usrFormUsername').value.trim();
+      const fullName = document.getElementById('usrFormFullName').value.trim();
+      const email = document.getElementById('usrFormEmail').value.trim();
+      const role = document.getElementById('usrFormRole').value;
+      const password = document.getElementById('usrFormPassword').value;
+      if (!email || !email.includes('@')) {
+        toast('Vui lòng nhập địa chỉ Email hợp lệ để nhận mã xác thực OTP khi đăng nhập.', 'warn');
+        return;
+      }
       try {
-        showLoading('Đang lưu tài khoản nội bộ...');
+        showLoading('Hệ thống đang lưu tài khoản & Email nhận OTP...');
         const res = await runGAS('apiSaveUser', STATE.token, {
-          Username: document.getElementById('usrFormUsername').value.trim(),
-          FullName: document.getElementById('usrFormFullName').value.trim(),
-          Role: document.getElementById('usrFormRole').value,
-          Password: document.getElementById('usrFormPassword').value
+          Username: username,
+          FullName: fullName,
+          Email: email,
+          Role: role,
+          Password: password
         });
-        toast(res.message); closeModal('userModal'); loadUsers();
+        toast(res.message); closeModal('userModal'); loadUsers(true);
       } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
     }
     async function toggleUserStatus(username) {
@@ -6486,21 +6822,50 @@
     }
 
     function updateResFilterEmailButtonLabels(filteredList) {
-      const checkedIds = Array.from(document.querySelectorAll('.res-stu-chk:checked')).map(c => c.value);
+      const allBoxes = Array.from(document.querySelectorAll('.res-stu-chk'));
+      const checkedIds = allBoxes.filter(c => c.checked).map(c => c.value);
       const appLbl = document.getElementById('btnBatchApproveResLabel');
       const rstLbl = document.getElementById('btnBatchResetResLabel');
       const reqLbl = document.getElementById('btnSendReqByFilterLabel');
       const remLbl = document.getElementById('btnSendRemByFilterLabel');
+
+      const barWrap = document.getElementById('resBulkCheckedBar');
+      const barBadge = document.getElementById('resCheckedCountBadge');
+      const barAppLbl = document.getElementById('btnBarApproveSelectedLbl');
+      const barRstLbl = document.getElementById('btnBarResetSelectedLbl');
+      const barClearBtn = document.getElementById('btnBarClearResSelection');
+      const barChkAll = document.getElementById('chkResBarSelectAll');
+      const tblChkAll = document.getElementById('chkAllResTable');
+
+      const allChecked = allBoxes.length > 0 && checkedIds.length === allBoxes.length;
+      if (barChkAll) barChkAll.checked = allChecked;
+      if (tblChkAll) tblChkAll.checked = allChecked;
+
+      // Tô sáng các dòng đang được tích chọn để nhìn rõ ngay lập tức
+      allBoxes.forEach(chk => {
+        const tr = chk.closest('tr');
+        if (tr) tr.classList.toggle('bg-amber-50/70', chk.checked);
+      });
+
       const blk = document.getElementById('resFilterBlock')?.value || 'ALL';
       const scopeTag = blk !== 'ALL' ? `D.${blk}` : 'lọc';
 
       if (checkedIds.length > 0) {
         const checkedSet = new Set(checkedIds);
         const updatedChecked = (STATE.adminResidenceItems || []).filter(x => checkedSet.has(x.StudentId) && x.IsUpdated).length;
-        if (appLbl) appLbl.textContent = `Duyệt chọn (${updatedChecked || checkedIds.length})`;
-        if (rstLbl) rstLbl.textContent = `Gỡ chọn (${checkedIds.length})`;
+        if (appLbl) appLbl.textContent = `Duyệt đã chọn (${updatedChecked || checkedIds.length})`;
+        if (rstLbl) rstLbl.textContent = `Gỡ đã chọn (${checkedIds.length})`;
         if (reqLbl) reqLbl.textContent = `Mail ĐN (${checkedIds.length})`;
         if (remLbl) remLbl.textContent = `Mail nhắc (${checkedIds.length})`;
+
+        if (barWrap) barWrap.className = 'flex flex-wrap items-center justify-between gap-2.5 p-3 rounded-xl bg-amber-50 border-2 border-amber-400 shadow-sm transition';
+        if (barBadge) {
+          barBadge.textContent = `Đã tích chọn: ${checkedIds.length} hồ sơ`;
+          barBadge.className = 'px-2.5 py-1 rounded-full bg-amber-600 text-white font-extrabold';
+        }
+        if (barAppLbl) barAppLbl.textContent = `Duyệt đã chọn (${updatedChecked || checkedIds.length})`;
+        if (barRstLbl) barRstLbl.textContent = `Gỡ hàng loạt đã chọn (${checkedIds.length})`;
+        if (barClearBtn) barClearBtn.classList.remove('hidden');
       } else {
         const list = filteredList || [];
         const pendingInFilter = list.filter(x => x.IsUpdated && x.ApprovalStatus !== 'DA_DUYET');
@@ -6508,9 +6873,18 @@
         const withEmail = list.filter(x => x.Email && x.Email.includes('@'));
         const unupdatedWithEmail = withEmail.filter(x => !x.IsUpdated);
         if (appLbl) appLbl.textContent = `Duyệt ${scopeTag} (${pendingInFilter.length})`;
-        if (rstLbl) rstLbl.textContent = `Gỡ ${scopeTag} (${updatedInFilter.length})`;
+        if (rstLbl) rstLbl.textContent = `Gỡ hàng loạt (${updatedInFilter.length})`;
         if (reqLbl) reqLbl.textContent = `Mail ĐN ${scopeTag} (${withEmail.length})`;
         if (remLbl) remLbl.textContent = `Mail nhắc ${scopeTag} (${unupdatedWithEmail.length})`;
+
+        if (barWrap) barWrap.className = 'flex flex-wrap items-center justify-between gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200/90 transition';
+        if (barBadge) {
+          barBadge.textContent = 'Đã tích chọn: 0 hồ sơ';
+          barBadge.className = 'px-2.5 py-1 rounded-full bg-slate-200/80 text-slate-700 font-extrabold';
+        }
+        if (barAppLbl) barAppLbl.textContent = 'Duyệt hồ sơ đã tích chọn';
+        if (barRstLbl) barRstLbl.textContent = 'Gỡ hàng loạt hồ sơ đã tích chọn';
+        if (barClearBtn) barClearBtn.classList.add('hidden');
       }
     }
 
@@ -6567,7 +6941,7 @@
 
         return `
           <tr class="hover:bg-slate-50/80 transition align-top ${isPending ? 'bg-blue-50/20' : ''}">
-            <td class="px-2.5 py-2.5"><input type="checkbox" class="res-stu-chk" value="${esc(it.StudentId)}" onchange="updateResFilterEmailButtonLabels(getFilteredAdminResidenceItems())" /></td>
+            <td class="px-2.5 py-2.5"><input type="checkbox" class="res-stu-chk w-4 h-4 accent-blue-600 rounded cursor-pointer" value="${esc(it.StudentId)}" onchange="updateResFilterEmailButtonLabels(getFilteredAdminResidenceItems())" /></td>
             <td class="px-2.5 py-2.5 max-w-[195px]">
               <div class="font-bold text-slate-900 text-[13px] leading-snug">${esc(it.FullName)}</div>
               <div class="text-[11px] font-mono text-slate-500 whitespace-nowrap">${esc(it.Mssv || '-')} • ${esc(it.Cccd)}</div>
@@ -6628,8 +7002,44 @@
     }
 
     function toggleAllResCheckboxes(checked) {
-      document.querySelectorAll('.res-stu-chk').forEach(c => c.checked = checked);
+      document.querySelectorAll('.res-stu-chk').forEach(c => { c.checked = Boolean(checked); });
       updateResFilterEmailButtonLabels(getFilteredAdminResidenceItems());
+    }
+
+    function selectAllUpdatedResCheckboxes() {
+      const updatedSet = new Set((STATE.adminResidenceItems || []).filter(x => x.IsUpdated).map(x => x.StudentId));
+      let count = 0;
+      document.querySelectorAll('.res-stu-chk').forEach(c => {
+        const shouldCheck = updatedSet.has(c.value);
+        c.checked = shouldCheck;
+        if (shouldCheck) count++;
+      });
+      updateResFilterEmailButtonLabels(getFilteredAdminResidenceItems());
+      if (count === 0) {
+        toast('Không có hồ sơ nào đã gửi cập nhật trong danh sách đang hiển thị.', 'warn');
+      } else {
+        toast(`Đã tích chọn ${count} hồ sơ đã gửi cập nhật. Bạn có thể bấm "Gỡ hàng loạt đã chọn" hoặc "Duyệt đã chọn"!`);
+      }
+    }
+
+    function batchResetSelectedOnlyUI() {
+      const checkedIds = Array.from(document.querySelectorAll('.res-stu-chk:checked')).map(c => c.value);
+      if (checkedIds.length === 0) {
+        toast('Vui lòng tích chọn ít nhất 1 hồ sơ ở ô vuông đầu dòng (hoặc bấm "Chọn nhanh tất cả hồ sơ đã gửi") để gỡ hàng loạt!', 'warn');
+        return;
+      }
+      const chkSet = new Set(checkedIds);
+      const selectedItems = (STATE.adminResidenceItems || []).filter(x => chkSet.has(x.StudentId));
+      openResetResidenceModalForTargets(selectedItems, `${selectedItems.length} hồ sơ đã tích chọn`);
+    }
+
+    async function batchApproveSelectedOnlyUI() {
+      const checkedIds = Array.from(document.querySelectorAll('.res-stu-chk:checked')).map(c => c.value);
+      if (checkedIds.length === 0) {
+        toast('Vui lòng tích chọn ít nhất 1 hồ sơ ở ô vuông đầu dòng để duyệt hàng loạt!', 'warn');
+        return;
+      }
+      return batchApproveResidenceReportsUI();
     }
 
     async function populateResModalImageAndAi(studentId, itemObj) {
@@ -6714,6 +7124,8 @@
       document.getElementById('resModalExpiry').value = it.DetectedExpiry || '';
       document.getElementById('resModalPermanentAddress').value = cleanPermanentAddressResult_(it.PermanentAddress || '');
       document.getElementById('resModalSyncStu').checked = true;
+      const mailChk = document.getElementById('resModalSendApproveMail');
+      if (mailChk) mailChk.checked = (it.ApprovalStatus !== 'DA_DUYET');
 
       openModal('resProofModal');
       if (focusFieldId) {
@@ -6733,11 +7145,12 @@
       const detectedExpiry = document.getElementById('resModalExpiry').value.trim();
       const permanentAddress = cleanPermanentAddressResult_(document.getElementById('resModalPermanentAddress').value);
       const syncToStudent = document.getElementById('resModalSyncStu').checked;
+      const sendApproveEmail = Boolean(document.getElementById('resModalSendApproveMail')?.checked);
 
       try {
-        showLoading('Đang lưu nhanh Phòng & Nơi thường trú...');
+        showLoading('Hệ thống đang lưu cập nhật & phê duyệt hồ sơ...');
         const res = await runGAS('apiAdminUpdateResidenceReport', STATE.token, {
-          studentId, currentRoom, hasTempRes, detectedRoom, detectedExpiry, permanentAddress, syncToStudent
+          studentId, currentRoom, hasTempRes, detectedRoom, detectedExpiry, permanentAddress, syncToStudent, sendApproveEmail
         });
 
         // Cập nhật tức thì 0ms ngay trên RAM (không cần chờ tải lại toàn bộ bảng từ Google Sheets!)
@@ -6876,10 +7289,10 @@
       }
 
       const ok = await uiConfirm(
-        `Xác nhận DUYỆT HÀNG LOẠT ${scopeText}?
+        `Xác nhận PHÊ DUYỆT HÀNG LOẠT ${scopeText}?
 
-Sau khi duyệt, hệ thống sẽ cập nhật chính thức kết quả tạm trú sang bảng Data Sinh viên (các hồ sơ đã đăng ký và còn hạn sẽ được ghi nhận "Đăng ký tạm trú thành công trước đó").`,
-        'Duyệt hàng loạt Tình hình tạm trú',
+Sau khi duyệt, hệ thống sẽ đồng bộ kết quả sang bảng Data Sinh viên và tự động gửi Email phản hồi cho sinh viên: "Tình hình tạm trú của bạn đã được hệ thống phê duyệt, xin cảm ơn."`,
+        'Phê duyệt & Gửi Email xác nhận',
         `Duyệt ${targetItems.length} hồ sơ`
       );
       if (!ok) return;
@@ -6891,6 +7304,10 @@ Sau khi duyệt, hệ thống sẽ cập nhật chính thức kết quả tạm 
           studentIds: targetIds
         });
         applyApprovedResidenceItemsToRam(res.updatedItems || [], res.approvedAt);
+        if (typeof res.remainingQuota === 'number') {
+          STATE.remainingMailQuota = res.remainingQuota;
+          updateAdminResidenceHeaderBadges();
+        }
         renderAdminResidenceStats();
         renderAdminResidenceTable();
         toast(res.message);

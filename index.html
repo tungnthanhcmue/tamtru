@@ -160,43 +160,125 @@
         </p>
       </div>
 
-      <!-- LUỒNG 2: QUẢN TRỊ VIÊN & CHUYÊN VIÊN -->
-      <form id="loginForm" class="hidden space-y-4">
-        <div>
-          <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Tài khoản nội bộ (Admin / Chuyên viên)</label>
-          <div class="relative">
-            <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400 pointer-events-none">
-              <i data-lucide="user-check" class="w-4 h-4"></i>
-            </span>
-            <input id="loginUsername" type="text" required autocomplete="username"
-              placeholder="Nhập tài khoản quản trị hoặc chuyên viên"
-              class="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-600 focus:border-blue-600 outline-none text-sm font-medium transition" />
+      <!-- LUỒNG 2: QUẢN TRỊ VIÊN & CHUYÊN VIÊN (BẮT BUỘC MẬT KHẨU + OTP EMAIL + LƯU PHIÊN 30 NGÀY TRÊN TRÌNH DUYỆT ĐÃ XÁC NHẬN) -->
+      <div id="staffAuthWrap" class="hidden space-y-4">
+        <!-- Bước 1: Xác thực Mật khẩu Quản trị / Chuyên viên -->
+        <form id="loginForm" class="space-y-4">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Tài khoản hoặc Email Quản trị / Chuyên viên</label>
+            <div class="relative">
+              <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400 pointer-events-none">
+                <i data-lucide="user-check" class="w-4 h-4"></i>
+              </span>
+              <input id="loginUsername" type="text" required autocomplete="username"
+                placeholder="Nhập tài khoản hoặc Email quản trị"
+                class="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-600 focus:border-blue-600 outline-none text-sm font-medium transition" />
+            </div>
           </div>
-        </div>
-        <div>
-          <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Mật khẩu bảo mật</label>
-          <div class="relative">
-            <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400 pointer-events-none">
-              <i data-lucide="lock" class="w-4 h-4"></i>
-            </span>
-            <input id="loginPassword" type="password" required autocomplete="current-password"
-              placeholder="Nhập mật khẩu"
-              class="w-full pl-10 pr-11 py-3 bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-600 focus:border-blue-600 outline-none text-sm font-medium transition" />
-            <button type="button" onclick="toggleLoginPwdVisibility()" class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-700" title="Ẩn/Hiện mật khẩu">
-              <i data-lucide="eye" class="w-4 h-4"></i>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Mật khẩu bảo mật</label>
+            <div class="relative">
+              <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400 pointer-events-none">
+                <i data-lucide="lock" class="w-4 h-4"></i>
+              </span>
+              <input id="loginPassword" type="password" required autocomplete="current-password"
+                placeholder="Nhập mật khẩu"
+                class="w-full pl-10 pr-11 py-3 bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-600 focus:border-blue-600 outline-none text-sm font-medium transition" />
+              <button type="button" onclick="toggleLoginPwdVisibility()" class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-700" title="Ẩn/Hiện mật khẩu">
+                <i data-lucide="eye" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </div>
+          <div id="loginError" class="hidden text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl p-3 font-medium"></div>
+          <button type="submit"
+            class="w-full py-3 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl transition shadow-md flex items-center justify-center gap-2 text-sm">
+            <i data-lucide="log-in" class="w-4 h-4"></i>
+            <span>Đăng nhập Quản trị Hệ thống</span>
+          </button>
+          <p class="text-[11.5px] text-slate-400 text-center pt-1">
+            Bảo mật 2 lớp: Xác thực OTP qua Email quản trị và lưu phiên 30 ngày trên trình duyệt đã xác nhận.
+          </p>
+        </form>
+
+        <!-- Bước 1B (Chỉ hiện 1 lần duy nhất nếu tài khoản quản trị cũ chưa gắn địa chỉ Email nhận OTP) -->
+        <form id="staffEmailSetupForm" class="hidden space-y-4">
+          <div class="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 text-xs text-amber-950 space-y-1">
+            <div class="font-extrabold flex items-center gap-1.5 text-amber-900">
+              <i data-lucide="shield-alert" class="w-4 h-4 text-amber-600 shrink-0"></i>
+              <span>Bổ sung Email bảo mật cho Quản trị viên</span>
+            </div>
+            <p id="staffSetupAccountHint" class="text-amber-800 leading-relaxed">
+              Nhằm bảo mật thông tin sinh viên, vui lòng đăng ký địa chỉ Email của bạn để nhận mã OTP xác thực mỗi lần đăng nhập.
+            </p>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Địa chỉ Email nhận mã OTP của bạn *</label>
+            <input id="staffSetupEmailInput" type="email" required placeholder="Nhập địa chỉ Email quản trị viên..."
+              class="w-full px-3.5 py-3 bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-600 outline-none text-sm font-medium" />
+          </div>
+          <div id="staffSetupEmailError" class="hidden text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl p-3 font-medium"></div>
+          <button type="submit"
+            class="w-full py-3 bg-blue-700 hover:bg-blue-800 text-white font-bold rounded-xl transition shadow-md flex items-center justify-center gap-2 text-sm">
+            <i data-lucide="mail-check" class="w-4 h-4"></i>
+            <span>Gửi mã OTP xác nhận Email này</span>
+          </button>
+          <button type="button" onclick="backToStaffPasswordStep()" class="w-full text-center text-xs text-slate-500 hover:text-slate-800 font-semibold pt-1">
+            &larr; Quay lại nhập tài khoản khác
+          </button>
+        </form>
+
+        <!-- Bước 2: Nhập mã OTP 6 chữ số gửi tới Email Quản trị & tích xác nhận trình duyệt 30 ngày -->
+        <form id="staffOtpVerifyForm" class="hidden space-y-4">
+          <div class="bg-slate-900 text-white rounded-2xl p-3.5 flex items-start gap-3">
+            <div class="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 mt-0.5">
+              <i data-lucide="key-round" class="w-4 h-4"></i>
+            </div>
+            <div class="min-w-0 flex-1">
+              <div class="text-xs font-bold text-white" id="staffOtpAccountHint">Xác thực OTP Quản trị viên</div>
+              <div class="text-xs text-blue-200 mt-0.5">Email nhận mã: <b id="staffOtpMaskedEmail" class="text-emerald-300 font-mono"></b></div>
+              <div class="text-[11px] text-slate-300 mt-0.5">Hiệu lực còn lại: <b id="staffOtpCountdownText" class="text-amber-300 font-mono">05:00</b></div>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-700 text-center uppercase tracking-wider mb-2.5">
+              Nhập mã OTP 6 chữ số từ Email Quản trị
+            </label>
+            <div class="flex items-center justify-center gap-2 sm:gap-2.5" id="staffOtpInputsRow">
+              <input type="text" inputmode="numeric" maxlength="1" id="staffOtpDigit0" class="otp-box" aria-label="Số OTP QT 1" />
+              <input type="text" inputmode="numeric" maxlength="1" id="staffOtpDigit1" class="otp-box" aria-label="Số OTP QT 2" />
+              <input type="text" inputmode="numeric" maxlength="1" id="staffOtpDigit2" class="otp-box" aria-label="Số OTP QT 3" />
+              <input type="text" inputmode="numeric" maxlength="1" id="staffOtpDigit3" class="otp-box" aria-label="Số OTP QT 4" />
+              <input type="text" inputmode="numeric" maxlength="1" id="staffOtpDigit4" class="otp-box" aria-label="Số OTP QT 5" />
+              <input type="text" inputmode="numeric" maxlength="1" id="staffOtpDigit5" class="otp-box" aria-label="Số OTP QT 6" />
+            </div>
+          </div>
+
+          <label class="flex items-start gap-2.5 text-xs text-slate-800 bg-emerald-50/90 border border-emerald-200 p-3 rounded-xl cursor-pointer font-semibold">
+            <input id="chkStaffRemember30d" type="checkbox" checked class="mt-0.5 accent-emerald-600 w-4 h-4 shrink-0" />
+            <span>Xác nhận trình duyệt này là tin cậy — <b>Lưu phiên đăng nhập 30 ngày</b> (không cần đăng nhập lại trên trình duyệt này trong 30 ngày)</span>
+          </label>
+
+          <div id="staffOtpVerifyError" class="hidden text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl p-3 font-medium text-center"></div>
+
+          <button type="submit"
+            class="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl transition shadow-md flex items-center justify-center gap-2 text-sm">
+            <i data-lucide="shield-check" class="w-4 h-4"></i>
+            <span>Xác nhận OTP &amp; Vào Quản trị</span>
+          </button>
+
+          <div class="flex items-center justify-between text-xs pt-1">
+            <button type="button" onclick="backToStaffPasswordStep()" class="text-slate-500 hover:text-slate-800 font-semibold flex items-center gap-1">
+              <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
+              <span>Quay lại</span>
+            </button>
+            <button type="button" id="btnResendStaffOtp" onclick="resendStaffLoginOtpUI()" disabled
+              class="text-blue-700 disabled:text-slate-400 font-bold hover:underline">
+              Gửi lại mã (60s)
             </button>
           </div>
-        </div>
-        <div id="loginError" class="hidden text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl p-3 font-medium"></div>
-        <button type="submit"
-          class="w-full py-3 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl transition shadow-md flex items-center justify-center gap-2 text-sm">
-          <i data-lucide="log-in" class="w-4 h-4"></i>
-          <span>Đăng nhập Quản trị Hệ thống</span>
-        </button>
-        <p class="text-[11.5px] text-slate-400 text-center pt-1">
-          Phiên quản trị được ký số HMAC-SHA256 và tự động khóa tạm thời nếu nhập sai quá 5 lần.
-        </p>
-      </form>
+        </form>
+      </div>
 
       <!-- Thanh công cụ Trải nghiệm nhanh trong chế độ Xem trước (tự động ẩn hoàn toàn trên Cloudflare / Apps Script) -->
       <div id="previewQuickBar" class="hidden mt-5 pt-4 border-t border-dashed border-slate-200">
@@ -727,6 +809,39 @@
                   class="px-3.5 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold shadow-sm transition flex items-center gap-1.5">
                   <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>
                   <span id="btnExportResExcelLabel">Xuất Excel theo bộ lọc</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- THANH TÍCH CHỌN HỒ SƠ ĐỂ DUYỆT HÀNG LOẠT HOẶC GỠ LÀM LẠI HÀNG LOẠT -->
+            <div id="resBulkCheckedBar" class="flex flex-wrap items-center justify-between gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200/90 transition">
+              <div class="flex flex-wrap items-center gap-2 text-xs">
+                <label class="inline-flex items-center gap-2 font-bold text-slate-800 cursor-pointer select-none">
+                  <input type="checkbox" id="chkResBarSelectAll" onchange="toggleAllResCheckboxes(this.checked)" class="w-4 h-4 accent-blue-600 rounded cursor-pointer" />
+                  <span>Tích chọn tất cả đang lọc</span>
+                </label>
+                <button type="button" onclick="selectAllUpdatedResCheckboxes()"
+                  class="px-2.5 py-1 rounded-lg bg-white hover:bg-blue-50 text-blue-800 border border-blue-200 font-bold transition">
+                  Chọn nhanh tất cả hồ sơ đã gửi
+                </button>
+                <span id="resCheckedCountBadge" class="px-2.5 py-1 rounded-full bg-slate-200/80 text-slate-700 font-extrabold">
+                  Đã tích chọn: 0 hồ sơ
+                </span>
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <button type="button" onclick="batchApproveSelectedOnlyUI()"
+                  class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-sm transition flex items-center gap-1.5">
+                  <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i>
+                  <span id="btnBarApproveSelectedLbl">Duyệt hồ sơ đã tích chọn</span>
+                </button>
+                <button type="button" onclick="batchResetSelectedOnlyUI()"
+                  class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold shadow-sm transition flex items-center gap-1.5">
+                  <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                  <span id="btnBarResetSelectedLbl">Gỡ hàng loạt hồ sơ đã tích chọn</span>
+                </button>
+                <button type="button" id="btnBarClearResSelection" onclick="toggleAllResCheckboxes(false)"
+                  class="hidden px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-600 border border-slate-300 text-xs font-semibold transition">
+                  Bỏ chọn
                 </button>
               </div>
             </div>
@@ -1409,6 +1524,7 @@
                   <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase text-slate-600">
                     <th class="p-3">Tên đăng nhập</th>
                     <th class="p-3">Họ và tên</th>
+                    <th class="p-3">Email nhận mã OTP</th>
                     <th class="p-3">Vai trò</th>
                     <th class="p-3">Trạng thái</th>
                     <th class="p-3">Đăng nhập gần nhất</th>
@@ -1981,11 +2097,15 @@
       <div class="p-5 space-y-3 text-sm">
         <div>
           <label class="block text-xs font-bold text-slate-600 mb-1">Tên đăng nhập *</label>
-          <input id="usrFormUsername" type="text" class="w-full px-3 py-2 border rounded-xl" />
+          <input id="usrFormUsername" type="text" class="w-full px-3 py-2 border rounded-xl font-mono" />
         </div>
         <div>
           <label class="block text-xs font-bold text-slate-600 mb-1">Họ và tên *</label>
           <input id="usrFormFullName" type="text" class="w-full px-3 py-2 border rounded-xl" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-blue-800 mb-1">Địa chỉ Email bảo mật (Nhận mã OTP bắt buộc khi đăng nhập) *</label>
+          <input id="usrFormEmail" type="email" placeholder="Nhập Email nhận mã OTP của Quản trị / Chuyên viên" class="w-full px-3 py-2 border border-blue-300 bg-blue-50/40 rounded-xl" />
         </div>
         <div>
           <label class="block text-xs font-bold text-slate-600 mb-1">Vai trò phân quyền</label>
@@ -1995,8 +2115,8 @@
           </select>
         </div>
         <div>
-          <label class="block text-xs font-bold text-slate-600 mb-1">Mật khẩu bảo mật (tối thiểu 8 ký tự)</label>
-          <input id="usrFormPassword" type="password" placeholder="Băm Salted HMAC-SHA256" class="w-full px-3 py-2 border rounded-xl" />
+          <label id="usrFormPasswordLabel" class="block text-xs font-bold text-slate-600 mb-1">Mật khẩu bảo mật (tối thiểu 8 ký tự)</label>
+          <input id="usrFormPassword" type="password" placeholder="Nhập mật khẩu (>= 8 ký tự)" class="w-full px-3 py-2 border rounded-xl" />
         </div>
       </div>
       <div class="px-5 py-3.5 bg-slate-50 border-t flex justify-end gap-2">
@@ -2081,10 +2201,16 @@
           </div>
         </div>
 
-        <label id="resModalSyncWrap" class="flex items-center gap-2.5 text-xs text-emerald-900 bg-emerald-50 border border-emerald-200 p-3 rounded-xl cursor-pointer font-semibold">
-          <input id="resModalSyncStu" type="checkbox" checked />
-          <span>Duyệt hồ sơ này &amp; cập nhật trạng thái tạm trú sang bảng <b>Data Sinh viên</b></span>
-        </label>
+        <div id="resModalSyncWrap" class="space-y-2">
+          <label class="flex items-center gap-2.5 text-xs text-emerald-900 bg-emerald-50 border border-emerald-200 p-3 rounded-xl cursor-pointer font-semibold">
+            <input id="resModalSyncStu" type="checkbox" checked class="w-4 h-4 accent-emerald-600" />
+            <span>Duyệt hồ sơ này &amp; cập nhật trạng thái tạm trú sang bảng <b>Data Sinh viên</b></span>
+          </label>
+          <label class="flex items-start gap-2.5 text-xs text-blue-950 bg-blue-50/80 border border-blue-200 p-3 rounded-xl cursor-pointer font-semibold">
+            <input id="resModalSendApproveMail" type="checkbox" checked class="mt-0.5 w-4 h-4 accent-blue-600" />
+            <span>Phản hồi Email cho sinh viên: <i>"Tình hình tạm trú của bạn đã được hệ thống phê duyệt, xin cảm ơn."</i></span>
+          </label>
+        </div>
       </div>
       <div class="px-5 py-3.5 bg-slate-50 border-t flex flex-wrap items-center justify-between gap-2">
         <button type="button" id="btnResetResModal" onclick="openResetResidenceModalFromDetail()"
