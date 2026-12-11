@@ -251,8 +251,8 @@
           HasTempRes: 'CHUA_CO',
           DetectedRoom: '',
           DetectedExpiry: '',
-          PermanentAddress: '',
-          AiRawText: '',
+          PermanentAddress: 'Thôn Phan Hòa, Xã Bắc Bình, Tỉnh Lâm Đồng',
+          AiRawText: 'Thông tin cư trú VNeID - Nơi thường trú: Thôn Phan Hòa, Xã Bắc Bình, Tỉnh Lâm Đồng (Mục Nơi tạm trú đang trống)',
           AiSource: '',
           ImageDataUrl: '',
           HasImage: false,
@@ -400,19 +400,28 @@
               const p = args[1] || {};
               const stu = DEMO_DB.students.find(s => s.StudentId === (STATE.user && STATE.user.studentId)) || DEMO_DB.students[0];
               const hasTemp = String(p.hasTempRes || '').toUpperCase() === 'DA_CO' ? 'DA_CO' : 'CHUA_CO';
+              if (!p.imageBase64) {
+                return reject(new Error(
+                  hasTemp === 'DA_CO'
+                    ? 'Vui lòng tải ảnh chụp thông tin tạm trú (VNeID hoặc giấy CT08) để hệ thống kiểm tra trước khi gửi.'
+                    : 'Sinh viên chưa có tạm trú vẫn bắt buộc tải ảnh chụp màn hình Thông tin cư trú (VNeID) để hệ thống kiểm tra và lưu lại Địa chỉ thường trú!'
+                ));
+              }
               const prevRec = DEMO_DB.residenceReports.find(r => r.StudentId === stu.StudentId);
-              let detRoom = '', detExp = '', permAddr = '', rawSum = '';
+              const parsed = (p.clientParsed && typeof p.clientParsed.hasTempResInfo === 'boolean')
+                ? p.clientParsed
+                : parseClientResidenceOcrText(p.clientOcrText || '', stu.Dob);
+              let detRoom = '', detExp = '';
+              const permAddr = cleanPermanentAddressResult_(parsed.permanentAddress || (prevRec && prevRec.PermanentAddress) || '');
+              const rawSum = (p.clientOcrText || '').replace(/\s+/g, ' ').trim().slice(0, 300);
               if (hasTemp === 'DA_CO') {
-                const parsed = (p.clientParsed && typeof p.clientParsed.hasTempResInfo === 'boolean')
-                  ? p.clientParsed
-                  : parseClientResidenceOcrText(p.clientOcrText || '', stu.Dob);
                 if (!parsed.hasTempResInfo) {
                   return reject(new Error('Không có thông tin tạm trú trên ảnh tải lên! Bạn vui lòng chọn mục "Chưa có thông tin tạm trú" rồi bấm Gửi.'));
                 }
                 detRoom = parsed.room || '';
                 detExp = parsed.expiry || '';
-                permAddr = cleanPermanentAddressResult_(parsed.permanentAddress || (prevRec && prevRec.PermanentAddress) || '');
-                rawSum = (p.clientOcrText || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+              } else if (!permAddr && String(p.clientOcrText || '').trim().length > 0) {
+                return reject(new Error('Hệ thống chưa đọc thấy mục Nơi thường trú trên ảnh tải lên! Vui lòng chụp rõ màn hình Thông tin cư trú trên VNeID (có dòng Nơi thường trú).'));
               }
               const rec = {
                 ReportId: 'TT_' + Date.now(),
@@ -428,8 +437,8 @@
                 PermanentAddress: permAddr,
                 AiRawText: rawSum,
                 AiSource: 'NEURAL_OCR_AI',
-                ImageDataUrl: hasTemp === 'DA_CO' ? (p.imageBase64 || '') : '',
-                HasImage: hasTemp === 'DA_CO' && Boolean(p.imageBase64),
+                ImageDataUrl: p.imageBase64 || '',
+                HasImage: Boolean(p.imageBase64),
                 StudentNote: p.studentNote || '',
                 RemindCount: 0,
                 LastRemindAt: '',
@@ -446,7 +455,7 @@
                 report: rec,
                 message: hasTemp === 'DA_CO'
                   ? ('Hệ thống đã ghi nhận thông tin tạm trú (Phòng ' + (detRoom || '-') + ' • Hết hạn ' + (detExp || '-') + ') và chuyển chờ Ban Quản lý duyệt.')
-                  : 'Hệ thống đã ghi nhận tình trạng Chưa có thông tin tạm trú và chuyển chờ Ban Quản lý duyệt.'
+                  : ('Hệ thống đã ghi nhận Chưa có thông tin tạm trú' + (permAddr ? (' • Đã lưu Nơi thường trú: ' + permAddr) : '') + ' và chuyển chờ Ban Quản lý duyệt.')
               });
             }
             if (fnName === 'apiGetAdminResidenceOverview') {
@@ -4888,6 +4897,10 @@
       const btnHas = document.getElementById('stuResOptHas');
       const btnNone = document.getElementById('stuResOptNone');
       const upSec = document.getElementById('stuResUploadSection');
+      const stepLbl = document.getElementById('stuResUploadStepLabel');
+      const clickTitle = document.getElementById('stuResUploadClickTitle');
+      const hintTxt = document.getElementById('stuResUploadHintText');
+
       if (btnHas) {
         btnHas.className = isHas
           ? 'text-left p-4 rounded-2xl border-2 border-blue-600 bg-blue-50/70 transition flex items-start gap-3 shadow-sm'
@@ -4898,7 +4911,29 @@
           ? 'text-left p-4 rounded-2xl border-2 border-amber-500 bg-amber-50/70 transition flex items-start gap-3 shadow-sm'
           : 'text-left p-4 rounded-2xl border-2 border-slate-200 bg-white hover:border-amber-300 transition flex items-start gap-3';
       }
-      if (upSec) upSec.classList.toggle('hidden', !isHas);
+      // Luôn hiển thị khung tải ảnh cho cả Đã có và Chưa có tạm trú
+      if (upSec) upSec.classList.remove('hidden');
+
+      if (stepLbl) {
+        stepLbl.textContent = isHas
+          ? '2. Tải ảnh chụp thông tin tạm trú (VNeID / Giấy CT08) *'
+          : '2. Tải ảnh chụp màn hình Thông tin cư trú VNeID (để hệ thống lưu Địa chỉ thường trú) *';
+      }
+      if (clickTitle) {
+        clickTitle.textContent = isHas
+          ? 'Bấm để chọn ảnh chụp thông tin tạm trú (VNeID / CT08) từ điện thoại hoặc máy tính'
+          : 'Bấm để chọn ảnh chụp màn hình Thông tin cư trú trên VNeID (có dòng Nơi thường trú)';
+      }
+      if (hintTxt) {
+        hintTxt.textContent = isHas
+          ? 'Hỗ trợ ảnh JPG, PNG rõ nét (VNeID / CT08) có hiển thị Nơi thường trú, Nơi tạm trú (số phòng) và Thời hạn tạm trú'
+          : 'Sinh viên chưa có tạm trú vẫn bắt buộc tải ảnh chụp mục Thông tin cư trú trên VNeID (dù mục Nơi tạm trú đang để trống) để hệ thống kiểm tra và lưu lại Địa chỉ thường trú';
+      }
+
+      // Nếu sinh viên đã chọn ảnh sẵn, cập nhật tức thì khung kết quả kiểm tra tương ứng với lựa chọn mới
+      if (STATE._cachedOcrResult && STATE._cachedOcrResult.parsed) {
+        renderLiveAiPreviewBox(STATE._cachedOcrResult.parsed, true);
+      }
     }
 
     function computeClientExpiryState(hasTempRes, expiryStr) {
@@ -4947,7 +4982,7 @@
               <div class="text-xs sm:text-sm space-y-1">
                 <div class="font-extrabold text-amber-950">Bạn chưa cập nhật Tình hình tạm trú</div>
                 <p class="text-xs text-amber-800 leading-relaxed">
-                  Hãy chọn <b>Đã có thông tin tạm trú</b> (và tải ảnh chụp màn hình VNeID / giấy CT08 để hệ thống tự động kiểm tra số phòng &amp; ngày hết hạn) hoặc chọn <b>Chưa có thông tin tạm trú</b> rồi bấm Gửi ở bên dưới.
+                  Hãy chọn <b>Đã có thông tin tạm trú</b> hoặc <b>Chưa có thông tin tạm trú</b>, sau đó tải ảnh chụp màn hình <b>Thông tin cư trú trên VNeID</b> (hoặc giấy CT08) để hệ thống kiểm tra và lưu lại Địa chỉ thường trú trước khi bấm Gửi.
                 </p>
               </div>
             </div>
@@ -5023,15 +5058,31 @@
             </div>
           `;
         } else {
+          const savedPerm = cleanPermanentAddressResult_(rep.PermanentAddress);
           box.innerHTML = `
-            <div class="flex flex-wrap items-center justify-between gap-3 bg-rose-50/80 border border-rose-200 rounded-2xl p-4">
-              <div class="space-y-1.5">
-                <div class="flex flex-wrap items-center gap-2">
-                  <span class="font-extrabold text-sm text-rose-950">Đã gửi khai báo: Chưa có thông tin tạm trú</span>
-                  ${approvalBadgeHtml}
+            <div class="space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-3 bg-rose-50/80 border border-rose-200 rounded-2xl p-4">
+                <div class="space-y-1.5">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="font-extrabold text-sm text-rose-950">Đã gửi khai báo: Chưa có thông tin tạm trú</span>
+                    ${approvalBadgeHtml}
+                  </div>
+                  <div class="text-xs text-rose-800">Gửi gần nhất: <b>${esc(rep.UpdatedAt || '-')}</b> ${rep.StudentNote ? ('• Ghi chú: ' + esc(rep.StudentNote)) : ''}</div>
+                  <div class="text-xs text-slate-600">Khi bạn được cấp tạm trú trên VNeID hoặc giấy CT08, hãy chọn <b>"Đã có thông tin tạm trú"</b> bên dưới và tải ảnh mới lên.</div>
                 </div>
-                <div class="text-xs text-rose-800">Gửi gần nhất: <b>${esc(rep.UpdatedAt || '-')}</b> ${rep.StudentNote ? ('• Ghi chú: ' + esc(rep.StudentNote)) : ''}</div>
-                <div class="text-xs text-slate-600">Khi bạn có thông tin tạm trú trên VNeID hoặc giấy CT08, hãy chọn <b>"Đã có thông tin tạm trú"</b> bên dưới và tải ảnh lên.</div>
+                ${rep.HasImage ? `<button type="button" onclick="openStudentOwnProofModal()" class="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-rose-200 text-slate-800 text-xs font-bold shrink-0">Xem ảnh đã tải lên</button>` : ''}
+              </div>
+
+              <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/90 flex items-start gap-3">
+                <div class="w-8 h-8 rounded-xl bg-teal-100 text-teal-800 flex items-center justify-center shrink-0 mt-0.5">
+                  <i data-lucide="map-pin" class="w-4 h-4"></i>
+                </div>
+                <div class="min-w-0 flex-1">
+                  <div class="text-[11px] font-bold text-teal-800 uppercase tracking-wider">Địa chỉ thường trú của sinh viên (Đã lưu từ ảnh)</div>
+                  <div class="text-sm font-bold text-slate-900 mt-0.5 leading-snug">
+                    ${savedPerm ? esc(savedPerm) : '<span class="text-xs font-medium text-amber-700 italic">Chưa ghi nhận được Nơi thường trú — vui lòng tải lại ảnh chụp rõ mục Thông tin cư trú trên VNeID</span>'}
+                  </div>
+                </div>
               </div>
             </div>
           `;
@@ -5067,19 +5118,65 @@
     }
 
     function switchToNoTempResFromAlert() {
-      clearStudentResImage();
+      // Giữ nguyên ảnh VNeID sinh viên vừa tải lên để lưu luôn Địa chỉ thường trú!
       selectStudentResChoice('CHUA_CO');
-      toast('Đã chuyển sang mục "Chưa có thông tin tạm trú". Hãy bấm nút Gửi bên dưới để lưu!', 'warn');
+      toast('Đã chuyển sang "Chưa có thông tin tạm trú" và giữ nguyên ảnh để lưu Địa chỉ thường trú. Bấm Gửi ngay bên dưới!');
     }
 
-    function renderLiveAiPreviewBox(parsed) {
+    function switchToHasTempResFromAlert() {
+      selectStudentResChoice('DA_CO');
+      toast('Đã chuyển sang mục "Đã có thông tin tạm trú".');
+    }
+
+    function renderLiveAiPreviewBox(parsed, silentToast = false) {
       const box = document.getElementById('stuResLiveAiPreview');
       if (!box) return;
       if (!parsed) {
         box.classList.add('hidden');
         return;
       }
-      // Nếu ảnh KHÔNG CÓ thông tin tạm trú (VD: mục Nơi tạm trú trên VNeID đang để trống), báo lỗi đỏ ngay lập tức!
+
+      const choice = STATE.stuResChoice || 'DA_CO';
+
+      // NHÁNH 1: Sinh viên đang chọn "CHƯA CÓ THÔNG TIN TẠM TRÚ" -> Hệ thống kiểm tra & lưu Địa chỉ thường trú từ ảnh
+      if (choice === 'CHUA_CO') {
+        if (!parsed.permanentAddress) {
+          box.className = 'bg-amber-50 border-2 border-amber-300 rounded-2xl p-4 text-xs space-y-2';
+          box.innerHTML = `
+            <div class="font-extrabold text-amber-900 flex items-start gap-2 text-xs sm:text-sm">
+              <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-600 shrink-0 mt-0.5"></i>
+              <span>Hệ thống chưa đọc thấy mục "Nơi thường trú" trên ảnh tải lên!</span>
+            </div>
+            <div class="text-amber-800 leading-relaxed">
+              Vui lòng tải ảnh chụp rõ màn hình <b>Thông tin cư trú trên VNeID</b> (có hiển thị dòng <b>Nơi thường trú</b>) để hệ thống kiểm tra và lưu lại địa chỉ thường trú của bạn.
+            </div>
+          `;
+          refreshIcons();
+          return;
+        }
+
+        box.className = 'bg-emerald-50/90 border border-emerald-200 rounded-2xl p-3.5 text-xs space-y-2';
+        box.innerHTML = `
+          <div class="font-extrabold text-emerald-900 flex items-center gap-1.5">
+            <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-600 shrink-0"></i>
+            <span>Hệ thống đã kiểm tra ảnh &amp; ghi nhận Địa chỉ thường trú (Bấm Gửi để chuyển Ban Quản lý duyệt!):</span>
+          </div>
+          <div class="space-y-1 text-slate-800 pt-0.5">
+            <div>• Tình trạng khai báo: <b class="text-amber-800">Chưa có thông tin tạm trú</b></div>
+            <div>• Nơi thường trú lưu lại: <b class="text-slate-950">${esc(parsed.permanentAddress)}</b></div>
+          </div>
+          ${parsed.hasTempResInfo ? `
+            <div class="pt-1 border-t border-emerald-200/80 flex flex-wrap items-center justify-between gap-2 text-[11px] text-blue-900">
+              <span>Phát hiện trên ảnh có mục Nơi tạm trú (${esc(parsed.room || 'Có địa chỉ')}${parsed.expiry ? (' • Hạn ' + esc(parsed.expiry)) : ''}).</span>
+              <button type="button" onclick="switchToHasTempResFromAlert()" class="px-2.5 py-1 rounded-lg bg-blue-700 hover:bg-blue-800 text-white font-bold">Chuyển sang "Đã có tạm trú"</button>
+            </div>
+          ` : ''}
+        `;
+        refreshIcons();
+        return;
+      }
+
+      // NHÁNH 2: Sinh viên đang chọn "ĐÃ CÓ THÔNG TIN TẠM TRÚ" nhưng mục Nơi tạm trú trên ảnh ĐỂ TRỐNG -> Báo lỗi & cho bấm chuyển sang Chưa có (giữ nguyên ảnh!)
       if (!parsed.hasTempResInfo) {
         box.className = 'bg-rose-50 border-2 border-rose-300 rounded-2xl p-4 text-xs space-y-2.5';
         box.innerHTML = `
@@ -5088,17 +5185,19 @@
             <span>Không có thông tin tạm trú trên ảnh! Bạn vui lòng chọn mục "Chưa có thông tin tạm trú".</span>
           </div>
           <div class="text-rose-700 leading-relaxed">
-            Hệ thống kiểm tra thấy mục <b>Nơi tạm trú</b> trên ảnh đang để trống (chưa đăng ký tạm trú). Hệ thống không chấp nhận gửi ảnh này ở mục Đã có thông tin tạm trú.
+            Hệ thống kiểm tra thấy mục <b>Nơi tạm trú</b> trên ảnh đang để trống.${parsed.permanentAddress ? (` Tuy nhiên hệ thống đã đọc được Nơi thường trú: <b>${esc(parsed.permanentAddress)}</b>.`) : ''} Hãy chuyển sang mục <b>Chưa có thông tin tạm trú</b> để lưu lại địa chỉ thường trú này.
           </div>
           <div>
             <button type="button" onclick="switchToNoTempResFromAlert()"
               class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-xs shadow-sm transition">
-              Chuyển sang chọn "Chưa có thông tin tạm trú" ngay
+              Chuyển sang "Chưa có thông tin tạm trú" &amp; giữ ảnh này
             </button>
           </div>
         `;
         refreshIcons();
-        toast('Không có thông tin tạm trú trên ảnh! Bạn vui lòng chọn chưa có thông tin.', 'error');
+        if (!silentToast) {
+          toast('Không có thông tin tạm trú trên ảnh! Bạn vui lòng chọn chưa có thông tin.', 'error');
+        }
         return;
       }
 
@@ -5311,7 +5410,7 @@
 
       const dataUrl = c.toDataURL('image/jpeg', 0.92);
       STATE.stuResImageBase64 = dataUrl;
-      selectStudentResChoice('DA_CO');
+      selectStudentResChoice(STATE.stuResChoice || 'DA_CO');
       document.getElementById('stuResImageFileName').textContent = 'VNeID_ChuaCoTamTru_LamDong.jpg';
       document.getElementById('stuResImagePreview').src = dataUrl;
       document.getElementById('stuResImagePreviewWrap').classList.remove('hidden');
@@ -6009,8 +6108,13 @@
     async function submitStudentResidenceStatus() {
       const choice = STATE.stuResChoice || 'DA_CO';
       const note = (document.getElementById('stuResNoteInput')?.value || '').trim();
-      if (choice === 'DA_CO' && !STATE.stuResImageBase64) {
-        toast('Vui lòng chọn tải ảnh chụp thông tin tạm trú (VNeID hoặc giấy xác nhận CT08) trước khi bấm Gửi.', 'warn');
+      if (!STATE.stuResImageBase64) {
+        toast(
+          choice === 'DA_CO'
+            ? 'Vui lòng tải ảnh chụp thông tin tạm trú (VNeID hoặc giấy xác nhận CT08) trước khi bấm Gửi.'
+            : 'Sinh viên chưa có tạm trú vẫn bắt buộc tải ảnh chụp màn hình Thông tin cư trú (VNeID) để hệ thống kiểm tra và lưu lại Địa chỉ thường trú!',
+          'warn'
+        );
         return;
       }
 
@@ -6018,37 +6122,42 @@
       if (btn) btn.disabled = true;
 
       try {
-        let clientOcrText = '';
-        let clientParsed = { room: '', expiry: '', permanentAddress: '', hasTempResInfo: false };
-        if (choice === 'DA_CO') {
-          let cached = STATE._cachedOcrResult;
-          if (!cached && STATE._pendingOcrPromise) {
-            showLoading('Hệ thống đang kiểm tra thông tin tạm trú trên ảnh...');
-            cached = await STATE._pendingOcrPromise;
-          }
-          if (!cached) {
-            const rawTxt = await runClientVietnameseOcr(STATE.stuResImageBase64);
-            const stuDob = (STATE.studentProfile && STATE.studentProfile.Dob) || '';
-            cached = { text: rawTxt, parsed: parseClientResidenceOcrText(rawTxt, stuDob) };
-            STATE._cachedOcrResult = cached;
-          }
-          clientOcrText = cached.text || '';
-          clientParsed = cached.parsed || clientParsed;
+        let cached = STATE._cachedOcrResult;
+        if (!cached && STATE._pendingOcrPromise) {
+          showLoading('Hệ thống đang kiểm tra thông tin trên ảnh...');
+          cached = await STATE._pendingOcrPromise;
+        }
+        if (!cached) {
+          const rawTxt = await runClientVietnameseOcr(STATE.stuResImageBase64);
+          const stuDob = (STATE.studentProfile && STATE.studentProfile.Dob) || '';
+          cached = { text: rawTxt, parsed: parseClientResidenceOcrText(rawTxt, stuDob) };
+          STATE._cachedOcrResult = cached;
+        }
+        const clientOcrText = cached.text || '';
+        const clientParsed = cached.parsed || { room: '', expiry: '', permanentAddress: '', hasTempResInfo: false };
 
-          // Nếu hệ thống kiểm tra ảnh thấy mục Nơi tạm trú ĐỂ TRỐNG -> Báo lỗi ngay và yêu cầu chọn "Chưa có thông tin tạm trú"!
+        if (choice === 'DA_CO') {
+          // Nếu chọn Đã có tạm trú nhưng mục Nơi tạm trú trên ảnh ĐỂ TRỐNG -> Báo lỗi và giữ nguyên ảnh để chuyển sang Chưa có tạm trú!
           if (clientOcrText.trim() && !clientParsed.hasTempResInfo) {
             hideLoading();
             renderLiveAiPreviewBox(clientParsed);
-            toast('Không có thông tin tạm trú! Bạn vui lòng chọn mục "Chưa có thông tin tạm trú".', 'error');
+            return;
+          }
+        } else {
+          // Nếu chọn Chưa có tạm trú nhưng ảnh không có mục Nơi thường trú -> Nhắc chụp rõ mục Thông tin cư trú VNeID
+          if (clientOcrText.trim() && !clientParsed.permanentAddress) {
+            hideLoading();
+            renderLiveAiPreviewBox(clientParsed);
+            toast('Hệ thống chưa đọc thấy mục Nơi thường trú trên ảnh! Vui lòng tải ảnh chụp rõ mục Thông tin cư trú trên VNeID.', 'error');
             return;
           }
         }
 
-        showLoading('Hệ thống đang gửi thông tin chờ Ban Quản lý duyệt...');
+        showLoading('Hệ thống đang lưu ảnh, ghi nhận Nơi thường trú & chuyển chờ Ban Quản lý duyệt...');
 
         const res = await runGAS('apiStudentSubmitResidenceStatus', STATE.token, {
           hasTempRes: choice,
-          imageBase64: choice === 'DA_CO' ? STATE.stuResImageBase64 : '',
+          imageBase64: STATE.stuResImageBase64,
           clientOcrText: clientOcrText,
           clientParsed: clientParsed,
           studentNote: note
@@ -6057,7 +6166,7 @@
         const mergedReport = res.report || null;
         if (mergedReport) {
           if (!mergedReport.ApprovalStatus) mergedReport.ApprovalStatus = 'CHO_DUYET';
-          if (choice === 'DA_CO' && !mergedReport.PermanentAddress && clientParsed.permanentAddress) {
+          if (!mergedReport.PermanentAddress && clientParsed.permanentAddress) {
             mergedReport.PermanentAddress = cleanPermanentAddressResult_(clientParsed.permanentAddress);
           }
         }
@@ -6313,7 +6422,7 @@
         if (hasT === 'SAP_HET_HAN' && it.ExpiryState !== 'SAP_HET_HAN') return false;
         if (hasT === 'HET_HAN' && it.ExpiryState !== 'HET_HAN' && it.ExpiryState !== 'SAP_HET_HAN') return false;
         if (hasT === 'LECH_PHONG' && !it.RoomMismatch) return false;
-        if (hasT === 'THIEU_THUONG_TRU' && !(it.HasTempRes === 'DA_CO' && !it.PermanentAddress)) return false;
+        if (hasT === 'THIEU_THUONG_TRU' && !(it.IsUpdated && !it.PermanentAddress)) return false;
 
         if (blk !== 'ALL') {
           const itemBlk = it.RoomBlock || extractClientRoomBlock(it.CurrentRoom || it.DetectedRoom);
@@ -6438,7 +6547,7 @@
                 class="text-left group hover:bg-blue-50/80 px-1.5 py-1 -mx-1.5 rounded-lg transition w-full" title="Bấm để sửa Nơi thường trú">
                 ${it.PermanentAddress
                   ? `<div class="text-slate-800 group-hover:text-blue-800 font-medium leading-snug line-clamp-2" title="${esc(it.PermanentAddress)}">${esc(it.PermanentAddress)}</div><div class="text-[10px] text-blue-600 font-semibold opacity-0 group-hover:opacity-100">Sửa nơi thường trú ✎</div>`
-                  : (it.HasTempRes === 'DA_CO'
+                  : (it.IsUpdated
                       ? `<span class="text-amber-700 italic underline decoration-dotted">Chưa rõ • Bấm nhập ĐC</span>`
                       : `<span class="text-slate-400 group-hover:text-blue-600">- (Bấm sửa)</span>`)}
               </button>

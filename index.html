@@ -438,11 +438,11 @@
                     </div>
                   </div>
 
-                  <!-- Khối tải ảnh thông tin tạm trú (Hiển thị khi chọn ĐÃ CÓ) -->
+                  <!-- Khối tải ảnh bắt buộc cho cả ĐÃ CÓ và CHƯA CÓ tạm trú để hệ thống kiểm tra & lưu Địa chỉ thường trú -->
                   <div id="stuResUploadSection" class="space-y-3.5">
                     <div class="flex flex-wrap items-center justify-between gap-2">
-                      <label class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider">
-                        2. Tải ảnh chụp thông tin tạm trú (VNeID / Giấy CT08) *
+                      <label id="stuResUploadStepLabel" class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider">
+                        2. Tải ảnh chụp thông tin cư trú / tạm trú (VNeID / Giấy CT08) *
                       </label>
                       <div id="demoSampleVneidGroup" class="hidden flex flex-wrap items-center gap-1.5">
                         <button type="button" id="btnDemoSampleVneid" onclick="useSampleVneidProofImage()"
@@ -462,8 +462,8 @@
                       <div class="w-11 h-11 rounded-2xl bg-blue-100 text-blue-700 flex items-center justify-center mx-auto mb-2.5">
                         <i data-lucide="image-plus" class="w-5 h-5"></i>
                       </div>
-                      <div class="text-sm font-bold text-slate-800">Bấm để chọn ảnh chụp thông tin tạm trú từ điện thoại / máy tính</div>
-                      <div class="text-xs text-slate-500 mt-1">Hỗ trợ ảnh JPG, PNG rõ nét (VNeID / CT08) có hiển thị Nơi thường trú, Nơi tạm trú (số phòng) và Thời hạn tạm trú</div>
+                      <div id="stuResUploadClickTitle" class="text-sm font-bold text-slate-800">Bấm để chọn ảnh chụp Thông tin cư trú (VNeID / CT08) từ điện thoại hoặc máy tính</div>
+                      <div id="stuResUploadHintText" class="text-xs text-slate-500 mt-1">Bắt buộc tải ảnh đối với cả sinh viên Đã có và Chưa có tạm trú để hệ thống kiểm tra và lưu lại Địa chỉ thường trú</div>
                     </label>
 
                     <div id="stuResImagePreviewWrap" class="hidden bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-2.5">
@@ -656,7 +656,7 @@
                   <option value="SAP_HET_HAN">Sắp hết hạn (&le; 30 ngày)</option>
                   <option value="HET_HAN">Đã hết hạn tạm trú</option>
                   <option value="LECH_PHONG">Phòng tạm trú khác phòng KTX</option>
-                  <option value="THIEU_THUONG_TRU">Đã có tạm trú nhưng thiếu ĐC thường trú</option>
+                  <option value="THIEU_THUONG_TRU">Đã gửi cập nhật nhưng thiếu ĐC thường trú</option>
                 </select>
 
                 <select id="resFilterBlock" onchange="onResFilterBlockChange()" class="px-3 py-2 border border-blue-300 rounded-xl text-xs sm:text-sm bg-blue-50/60 text-blue-950 font-bold">
