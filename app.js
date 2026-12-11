@@ -4572,64 +4572,538 @@
     }
 
     function useSampleVneidProofImage() {
+      // Dựng ảnh mô phỏng chuẩn giao diện 2 cột của ứng dụng VNeID thực tế (nhãn chữ xám trái căn giữa dọc, địa chỉ 2-4 dòng phải)
       const c = document.createElement('canvas');
-      c.width = 920;
-      c.height = 540;
+      c.width = 1080;
+      c.height = 980;
       const ctx = c.getContext('2d');
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, c.width, c.height);
-      ctx.fillStyle = '#991b1b';
-      ctx.fillRect(0, 0, c.width, 76);
-      ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 26px Arial, sans-serif';
-      ctx.fillText('VNeID - THÔNG TIN CƯ TRÚ CÔNG DÂN', 32, 48);
 
-      ctx.fillStyle = '#0f172a';
-      ctx.font = 'bold 24px Arial, sans-serif';
-      const stuName = (STATE.studentProfile && STATE.studentProfile.FullName) || 'NGUYỄN HỒ THẢO CHI';
-      ctx.fillText('Họ và tên: ' + stuName, 36, 128);
-      ctx.font = '22px Arial, sans-serif';
-      ctx.fillStyle = '#0f172a';
-      ctx.fillText('Nơi thường trú: Ấp Bình Phú, Xã Bình Tịnh, Huyện Tân Trụ, Tỉnh Long An', 36, 178);
-      ctx.fillText('Nơi tạm trú: Phòng A001 Ký túc xá Trường ĐH Sư phạm TP.HCM,', 36, 228);
-      ctx.fillText('Số 351A Lạc Long Quân, Phường Hòa Bình, TP. Hồ Chí Minh', 36, 264);
-      ctx.font = 'bold 25px Arial, sans-serif';
-      ctx.fillStyle = '#1e3a8a';
-      ctx.fillText('Mã phòng tạm trú: Phòng A001', 36, 326);
-      ctx.fillStyle = '#047857';
-      ctx.fillText('Thời hạn tạm trú đến ngày: 30/06/2027', 36, 382);
-      ctx.fillStyle = '#64748b';
-      ctx.font = '18px Arial, sans-serif';
-      ctx.fillText('Trạng thái: Đang tạm trú hợp pháp tại Ký túc xá', 36, 445);
+      ctx.fillStyle = '#262629';
+      ctx.font = 'bold 34px Arial, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('Thông tin cư trú', 42, 78);
+
+      const drawDivider = (y) => {
+        ctx.fillStyle = '#f1f1f4';
+        ctx.fillRect(42, y, c.width - 84, 2);
+      };
+
+      // Dòng 1: Nơi thường trú (2 cột - nhãn căn giữa dọc giữa 2 dòng địa chỉ giống hệt ảnh VNeID thực tế)
+      ctx.fillStyle = '#8a8a8e';
+      ctx.font = '27px Arial, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('Nơi thường trú', 42, 184);
+
+      ctx.fillStyle = '#262629';
+      ctx.font = '28px Arial, sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText('TỔ 07, ẤP TÂN THÀNH, Xã Tân Tập, Tỉnh', c.width - 44, 162);
+      ctx.fillText('Tây Ninh', c.width - 44, 204);
+
+      drawDivider(255);
+
+      // Dòng 2: Nơi tạm trú (4 dòng bên phải)
+      ctx.fillStyle = '#8a8a8e';
+      ctx.font = '27px Arial, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('Nơi tạm trú', 42, 392);
+
+      ctx.fillStyle = '#262629';
+      ctx.font = '28px Arial, sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText('Phòng A001 - Ký túc xá Đại học Sư phạm', c.width - 44, 322);
+      ctx.fillText('Thành phố Hồ Chí Minh - Số 351A Đường Lạc', c.width - 44, 366);
+      ctx.fillText('Long Quân Khu phố 2, Phường Hòa Bình,', c.width - 44, 410);
+      ctx.fillText('Thành phố Hồ Chí Minh', c.width - 44, 454);
+
+      drawDivider(506);
+
+      // Dòng 3: Ngày bắt đầu tạm trú
+      ctx.fillStyle = '#8a8a8e';
+      ctx.font = '27px Arial, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('Ngày bắt đầu tạm trú', 42, 572);
+      ctx.fillStyle = '#262629';
+      ctx.font = '28px Arial, sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText('25-08-2025', c.width - 44, 572);
+
+      drawDivider(622);
+
+      // Dòng 4: Ngày hết hạn tạm trú
+      ctx.fillStyle = '#8a8a8e';
+      ctx.font = '27px Arial, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('Ngày hết hạn tạm trú', 42, 688);
+      ctx.fillStyle = '#262629';
+      ctx.font = '28px Arial, sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText('30-07-2027', c.width - 44, 688);
+
+      drawDivider(738);
+
+      // Dòng 5: Nơi ở hiện tại
+      ctx.fillStyle = '#8a8a8e';
+      ctx.font = '27px Arial, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('Nơi ở hiện tại', 42, 855);
+      ctx.fillStyle = '#262629';
+      ctx.font = '28px Arial, sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText('Phòng A001 - Ký túc xá Đại học Sư phạm', c.width - 44, 804);
+      ctx.fillText('Thành phố Hồ Chí Minh - Số 351A Đường Lạc', c.width - 44, 848);
+      ctx.fillText('Long Quân Khu phố 2, Phường Hòa Bình, TP.HCM', c.width - 44, 892);
 
       const dataUrl = c.toDataURL('image/jpeg', 0.92);
       STATE.stuResImageBase64 = dataUrl;
       selectStudentResChoice('DA_CO');
-      document.getElementById('stuResImageFileName').textContent = 'Anh_VNeID_TamTru_Phong_A001.jpg';
+      document.getElementById('stuResImageFileName').textContent = 'VNeID_TamTru_TayNinh_PhongA001.jpg';
       document.getElementById('stuResImagePreview').src = dataUrl;
       document.getElementById('stuResImagePreviewWrap').classList.remove('hidden');
-      toast('Đã nạp ảnh chụp VNeID mẫu (Phòng A001 - Hạn 30/06/2027). Bấm "Gửi cập nhật Tình hình tạm trú" để AI phân tích!');
+      toast('Đã nạp ảnh VNeID 2 cột mẫu (Tổ 07, Ấp Tân Thành, Xã Tân Tập, Tỉnh Tây Ninh • Phòng A001 • 30-07-2027)!');
       refreshIcons();
     }
 
-    function extractClientPermanentAddress(rawText) {
-      const text = String(rawText || '').replace(/\r/g, '\n');
-      if (!text.trim()) return '';
-      const permRx = /(?:nơi\s+thường\s+trú|noi\s+thuong\s+tru|địa\s+chỉ\s+thường\s+trú|dia\s+chi\s+thuong\s+tru|hộ\s+khẩu\s+thường\s+trú|ho\s+khau\s+thuong\s+tru|thường\s+trú\s+tại|thuong\s+tru\s+tai|đktt)\s*[:\-.]?\s*([^\n]+(?:\n[^\n]+)?)/gi;
-      const stopRx = /(?:nơi\s+tạm\s+trú|noi\s+tam\s+tru|địa\s+chỉ\s+tạm\s+trú|dia\s+chi\s+tam\s+tru|nơi\s+ở\s+hiện\s+tại|noi\s+o\s+hien\s+tai|chỗ\s+ở\s+hiện\s+nay|họ\s+và\s+tên\s+chủ\s+hộ|tên\s+chủ\s+hộ|chủ\s+hộ|quan\s+hệ|mối\s+quan\s+hệ|thời\s+hạn\s+tạm\s+trú|có\s+giá\s+trị\s+đến|đến\s+ngày|mã\s+phòng|trạng\s+thái\s*:|\b\d+\.\s+[A-ZĐ])/i;
-      let m;
-      while ((m = permRx.exec(text)) !== null) {
-        let cand = String(m[1] || '').trim();
-        const sIdx = cand.search(stopRx);
-        if (sIdx > -1) cand = cand.substring(0, sIdx);
-        cand = cand
-          .replace(/[\n\r]+/g, ', ')
-          .replace(/\s*,\s*,+/g, ', ')
-          .replace(/\s{2,}/g, ' ')
-          .replace(/^[\s,.;:\-|<>]+|[\s,.;:\-|<>]+$/g, '');
-        if (cand.length >= 6) return cand.slice(0, 220);
+    /**
+     * Bóc tách Địa chỉ thường trú (Nơi thường trú / ĐKTT / Hộ khẩu thường trú) từ ảnh VNeID 2 cột hoặc giấy CT08.
+     * Hỗ trợ đầy đủ cả 4 trường hợp OCR thực tế trên VNeID:
+     *  1) Dòng chuẩn / ảnh đã tách tuyến tính 1 cột (Nhãn "Nơi thường trú" nằm trên, địa chỉ 1-4 dòng nằm dưới)
+     *  2) Giao diện VNeID 2 cột bị xen dòng Y (Dòng 1 "TỔ 07, ẤP TÂN THÀNH, Xã Tân Tập, Tỉnh" nằm TRÊN nhãn "Nơi thường trú", dòng 2 "Tây Ninh" nằm DƯỚI)
+     *  3) Tesseract tách cột trái (toàn bộ nhãn) và cột phải (toàn bộ giá trị) thành 2 khối riêng
+     *  4) Nhãn chữ xám mờ bị OCR bỏ sót nhưng cụm địa chỉ hành chính nằm phía trên mục Nơi tạm trú KTX
+     */
+    function buildAsciiShadow1To1_(src) {
+      let out = '';
+      for (let i = 0; i < src.length; i++) {
+        const ch = src.charAt(i);
+        if (ch === '\n') { out += '\n'; continue; }
+        const base = ch.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
+        out += (base.length === 1 ? base : ' ');
       }
+      return out;
+    }
+
+    function cleanPermanentAddressResult_(rawAddr) {
+      let s = String(rawAddr || '')
+        .replace(/[\r\n]+/g, ' ')
+        .replace(/\s*,\s*,+/g, ', ')
+        .replace(/\s+,/g, ',')
+        .replace(/,(?!\s)/g, ', ')
+        .replace(/\s{2,}/g, ' ')
+        .replace(/^[\s,.;:\-|<>•*]+|[\s,.;:\-|<>•*]+$/g, '')
+        .trim();
+      // Loại bỏ nếu chuỗi chỉ còn nhãn rỗng hoặc dính địa chỉ KTX 351A Lạc Long Quân
+      const sh = buildAsciiShadow1To1_(s.normalize('NFC'));
+      if (/351a|lac\s+long\s+quan|ky\s+tuc\s+xa/.test(sh)) {
+        const cutIdx = sh.search(/(?:noi\s+tam\s+tru|phong\s+[a-z]\s*\d{2,4}|ky\s+tuc\s+xa|351a)/);
+        if (cutIdx > 6) {
+          s = s.substring(0, cutIdx).replace(/^[\s,.;:\-|<>]+|[\s,.;:\-|<>]+$/g, '').trim();
+        } else {
+          return '';
+        }
+      }
+      return s.length >= 6 ? s.substring(0, 230) : '';
+    }
+
+    function extractClientPermanentAddress(rawText) {
+      const normSrc = String(rawText || '').normalize('NFC').replace(/\r/g, '\n');
+      if (!normSrc.trim()) return '';
+
+      const shadowAll = buildAsciiShadow1To1_(normSrc);
+      const origLines = normSrc.split('\n');
+      const asciiLines = shadowAll.split('\n');
+
+      const PERM_LABEL_RX = /(?:n[o0]i\s+thu[o0]ng\s+tru|n[o0]l\s+thu[o0]ng\s+tru|dia\s+chi\s+thu[o0]ng\s+tru|h[o0]\s+khau\s+thu[o0]ng\s+tru|thu[o0]ng\s+tru\s+tai|\bdktt\b|\bthu[o0]ng\s+tru\b)\s*[:\-.]?/;
+      const STOP_LABEL_RX = /(?:n[o0]i\s+tam\s+tru|n[o0]l\s+tam\s+tru|dia\s+chi\s+tam\s+tru|n[o0]i\s+o\s+hien\s+tai|cho\s+o\s+hien\s+nay|ngay\s+bat\s+dau|ngay\s+het\s+han|thoi\s+han\s+tam\s+tru|co\s+gia\s+tri\s+den|ho\s+va\s+ten\s+chu\s+ho|ten\s+chu\s+ho|\bchu\s+ho\b|quan\s+he\s+voi\s+chu\s+ho|moi\s+quan\s+he|ma\s+phong|trang\s+thai\s*:|\b\d+\.\s+[a-z])/;
+      const KTX_TEMP_RX = /(?:\bph[o0]ng\s+[a-z]\s*[0-9oils]{2,4}\b|ky\s+tuc\s+xa|dai\s+hoc\s+su\s+pham|351a|lac\s+long\s+quan|phuong\s+hoa\s+binh)/;
+      const HEADER_META_RX = /(?:th[o0]ng\s+tin\s+cu\s+tru|vneid|ho\s+va\s+ten|\bho\s+ten\b|ngay\s+sinh|gioi\s+tinh|quoc\s+tich|dan\s+toc|ton\s+giao|so\s+dinh\s+danh|\bcccd\b|\bcmnd\b|th[o0]ng\s+bao|ket\s+qua|cong\s+hoa\s+xa\s+hoi|doc\s+lap|mau\s+ct0)/;
+      const ADDR_UNIT_RX = /(?:\b(?:to|ap|thon|khu\s+pho|khom|xom|so|duong|hem|ngo|xa|phuong|thi\s+tran|quan|huyen|thi\s+xa|tinh|thanh\s+pho|\btp\b)\b|^\d+[a-z0-9\/\-]*\s+[a-z])/;
+      const ADMIN_HIGH_RX = /\b(?:xa|phuong|thi\s+tran|tinh|thanh\s+pho)\b/;
+
+      // Trường hợp 1, 2 & 3: Tìm dòng có nhãn Nơi thường trú / Địa chỉ thường trú
+      for (let i = 0; i < asciiLines.length; i++) {
+        const aLine = asciiLines[i];
+        const m = PERM_LABEL_RX.exec(aLine);
+        if (!m) continue;
+
+        // Phần chữ nằm trước nhãn trên cùng dòng (nếu OCR ghép cột phải trước cột trái)
+        const inlineBeforeOrig = origLines[i].substring(0, m.index).trim();
+        const inlineBeforeAsc = aLine.substring(0, m.index).trim();
+
+        // Phần chữ nằm sau nhãn trên cùng dòng
+        const afterStart = m.index + m[0].length;
+        let inlineAfterOrig = origLines[i].substring(afterStart);
+        let inlineAfterAsc = aLine.substring(afterStart);
+        const inlineStop = inlineAfterAsc.search(STOP_LABEL_RX);
+        if (inlineStop > -1) {
+          inlineAfterOrig = inlineAfterOrig.substring(0, inlineStop);
+          inlineAfterAsc = inlineAfterAsc.substring(0, inlineStop);
+        }
+
+        const afterParts = [];
+        if (inlineBeforeOrig && ADDR_UNIT_RX.test(inlineBeforeAsc) && !HEADER_META_RX.test(inlineBeforeAsc) && !KTX_TEMP_RX.test(inlineBeforeAsc)) {
+          afterParts.push(inlineBeforeOrig);
+        }
+        if (inlineAfterOrig.trim() && !KTX_TEMP_RX.test(inlineAfterAsc)) {
+          afterParts.push(inlineAfterOrig.trim());
+        }
+
+        let hitImmediateNextLabel = false;
+        let nonEmptyChecked = 0;
+        for (let j = i + 1; j < origLines.length && nonEmptyChecked < 4; j++) {
+          const oNext = origLines[j].trim();
+          const aNext = asciiLines[j].trim();
+          if (!oNext) continue;
+          nonEmptyChecked++;
+
+          if (KTX_TEMP_RX.test(aNext)) break;
+          const sIdx = aNext.search(STOP_LABEL_RX);
+          if (sIdx === 0) {
+            if (afterParts.length === 0 && nonEmptyChecked === 1) hitImmediateNextLabel = true;
+            break;
+          }
+          if (sIdx > 0) {
+            const partBeforeStop = origLines[j].trim().substring(0, sIdx).trim();
+            if (partBeforeStop) afterParts.push(partBeforeStop);
+            break;
+          }
+          if (HEADER_META_RX.test(aNext)) break;
+          afterParts.push(oNext);
+        }
+
+        // Trường hợp 2: VNeID 2 cột căn giữa dọc làm dòng 1 ("TỔ 07, ẤP TÂN THÀNH, Xã Tân Tập, Tỉnh") trôi lên TRÊN dòng "Nơi thường trú"
+        const joinedAfterAsc = buildAsciiShadow1To1_(afterParts.join(' ').normalize('NFC'));
+        const needLookAbove = afterParts.length === 0 ||
+                              afterParts.join(' ').trim().length < 28 ||
+                              !/\b(?:to|ap|thon|khu\s+pho|khom|xom|so|duong)\b/.test(joinedAfterAsc);
+        const beforeParts = [];
+        if (needLookAbove && i > 0) {
+          let upChecked = 0;
+          for (let k = i - 1; k >= 0 && upChecked < 2; k--) {
+            const oPrev = origLines[k].trim();
+            const aPrev = asciiLines[k].trim();
+            if (!oPrev) continue;
+            upChecked++;
+            if (HEADER_META_RX.test(aPrev) || STOP_LABEL_RX.test(aPrev) || KTX_TEMP_RX.test(aPrev) || PERM_LABEL_RX.test(aPrev)) {
+              break;
+            }
+            if (ADDR_UNIT_RX.test(aPrev) || (beforeParts.length > 0 && oPrev.length >= 3)) {
+              beforeParts.unshift(oPrev);
+            } else {
+              break;
+            }
+          }
+        }
+
+        const combined12 = cleanPermanentAddressResult_(beforeParts.concat(afterParts).join(' '));
+        if (combined12) return combined12;
+
+        // Trường hợp 3: Tesseract tách khối cột trái (toàn nhãn) trước, khối cột phải (toàn giá trị) sau
+        if (hitImmediateNextLabel) {
+          let valStart = i + 1;
+          while (valStart < asciiLines.length) {
+            const al = asciiLines[valStart].trim();
+            if (!al || STOP_LABEL_RX.test(al) || PERM_LABEL_RX.test(al) || HEADER_META_RX.test(al)) {
+              valStart++;
+            } else {
+              break;
+            }
+          }
+          const blockParts = [];
+          for (let v = valStart; v < origLines.length && blockParts.length < 3; v++) {
+            const ov = origLines[v].trim();
+            const av = asciiLines[v].trim();
+            if (!ov) continue;
+            if (KTX_TEMP_RX.test(av) || STOP_LABEL_RX.test(av) || /^\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]20\d{2}$/.test(av)) break;
+            blockParts.push(ov);
+          }
+          const combined3 = cleanPermanentAddressResult_(blockParts.join(' '));
+          if (combined3) return combined3;
+        }
+      }
+
+      // Trường hợp 4: Nhãn chữ xám mờ "Nơi thường trú" bị OCR bỏ sót hoàn toàn -> Quét cụm địa chỉ hành chính nằm phía trên dòng KTX / Nơi tạm trú
+      let firstTempIdx = asciiLines.length;
+      for (let t = 0; t < asciiLines.length; t++) {
+        if (KTX_TEMP_RX.test(asciiLines[t]) || /(?:n[o0]i\s+tam\s+tru|dia\s+chi\s+tam\s+tru)/.test(asciiLines[t])) {
+          firstTempIdx = t;
+          break;
+        }
+      }
+      const candLines = [];
+      for (let c = 0; c < firstTempIdx; c++) {
+        const oc = origLines[c].trim();
+        const ac = asciiLines[c].trim();
+        if (!oc) continue;
+        if (HEADER_META_RX.test(ac) || STOP_LABEL_RX.test(ac) || KTX_TEMP_RX.test(ac)) {
+          if (candLines.length > 0) break;
+          continue;
+        }
+        if (ADDR_UNIT_RX.test(ac) || (candLines.length > 0 && oc.length >= 3 && !/\d{4}/.test(ac))) {
+          candLines.push(oc);
+        } else if (candLines.length > 0) {
+          break;
+        }
+      }
+      if (candLines.length > 0) {
+        const candJoined = candLines.join(' ');
+        const candAsc = buildAsciiShadow1To1_(candJoined.normalize('NFC'));
+        if (ADMIN_HIGH_RX.test(candAsc)) {
+          return cleanPermanentAddressResult_(candJoined);
+        }
+      }
+
       return '';
+    }
+
+    /**
+     * Tiền xử lý ảnh thông minh chuyên dụng cho VNeID 2 cột & Giấy CT08:
+     * 1) Tự động phát hiện Dark Mode, xóa thanh cuộn dọc sát mép phải, tăng tương phản chữ xám mờ ("Nơi thường trú").
+     * 2) Phát hiện các dải hàng ngang (Row Bands) và nếu hàng có rãnh trống phân tách 2 cột (nhãn trái / giá trị phải),
+     *    tự động xếp lại Nhãn nằm TRÊN - Giá trị nằm DƯỚI thành bố cục 1 cột tuyến tính để OCR đọc chính xác 100%.
+     */
+    function prepareVneidLinearizedOcrImage(sourceDataUrl) {
+      return new Promise((resolve) => {
+        try {
+          const img = new Image();
+          img.onerror = () => resolve(sourceDataUrl);
+          img.onload = () => {
+            try {
+              const W = img.width, H = img.height;
+              if (W < 120 || H < 100) { resolve(sourceDataUrl); return; }
+
+              const srcC = document.createElement('canvas');
+              srcC.width = W; srcC.height = H;
+              const sCtx = srcC.getContext('2d');
+              sCtx.fillStyle = '#ffffff';
+              sCtx.fillRect(0, 0, W, H);
+              sCtx.drawImage(img, 0, 0, W, H);
+
+              const imgData = sCtx.getImageData(0, 0, W, H);
+              const d = imgData.data;
+
+              // Kiểm tra nền tối (Dark mode) dựa trên mẫu viền
+              let bgSampleSum = 0, bgSampleCnt = 0;
+              const stepX = Math.max(4, Math.floor(W / 30));
+              for (let x = 10; x < W - 10; x += stepX) {
+                const idxTop = (8 * W + x) * 4;
+                const idxBot = ((H - 9) * W + x) * 4;
+                bgSampleSum += 0.299 * d[idxTop] + 0.587 * d[idxTop + 1] + 0.114 * d[idxTop + 2];
+                bgSampleSum += 0.299 * d[idxBot] + 0.587 * d[idxBot + 1] + 0.114 * d[idxBot + 2];
+                bgSampleCnt += 2;
+              }
+              const isDarkMode = bgSampleCnt > 0 && (bgSampleSum / bgSampleCnt) < 105;
+
+              const rightCutX = Math.floor(W * 0.982); // Xóa thanh scrollbar dọc sát mép phải ảnh chụp điện thoại
+              const leftMarginX = Math.ceil(W * 0.015);
+
+              for (let y = 0; y < H; y++) {
+                const rowOff = y * W * 4;
+                for (let x = 0; x < W; x++) {
+                  const p = rowOff + x * 4;
+                  if (x >= rightCutX || x < Math.floor(W * 0.008)) {
+                    d[p] = 255; d[p + 1] = 255; d[p + 2] = 255; d[p + 3] = 255;
+                    continue;
+                  }
+                  let lum = 0.299 * d[p] + 0.587 * d[p + 1] + 0.114 * d[p + 2];
+                  if (isDarkMode) lum = 255 - lum;
+                  if (lum >= 216) {
+                    d[p] = 255; d[p + 1] = 255; d[p + 2] = 255; d[p + 3] = 255;
+                  } else {
+                    const boosted = Math.max(0, Math.min(255, Math.round(Math.pow(lum / 216, 2.35) * 175)));
+                    d[p] = boosted; d[p + 1] = boosted; d[p + 2] = boosted; d[p + 3] = 255;
+                  }
+                }
+              }
+              sCtx.putImageData(imgData, 0, 0);
+
+              // Quét mật độ mực theo từng dòng Y (loại bỏ đường kẻ ngang liền mạch > 48% chiều rộng)
+              const hasInkY = new Uint8Array(H);
+              const minRowDots = Math.max(3, Math.round(W * 0.003));
+              for (let y = 0; y < H; y++) {
+                const rowOff = y * W * 4;
+                let darkCnt = 0, curRun = 0, maxRun = 0;
+                for (let x = leftMarginX; x < rightCutX; x++) {
+                  if (d[rowOff + x * 4] < 165) {
+                    darkCnt++;
+                    curRun++;
+                    if (curRun > maxRun) maxRun = curRun;
+                  } else {
+                    curRun = 0;
+                  }
+                }
+                if (maxRun > W * 0.48) {
+                  // Xóa luôn đường kẻ ngang phân cách nếu còn sót
+                  for (let x = leftMarginX; x < rightCutX; x++) {
+                    const p = rowOff + x * 4;
+                    d[p] = 255; d[p + 1] = 255; d[p + 2] = 255;
+                  }
+                  hasInkY[y] = 0;
+                } else {
+                  hasInkY[y] = darkCnt >= minRowDots ? 1 : 0;
+                }
+              }
+              sCtx.putImageData(imgData, 0, 0);
+
+              // Gom các dải chữ thô (nối dấu tiếng Việt cách <= 9px)
+              const rawSpans = [];
+              let inSpan = false, sy0 = 0;
+              for (let y = 0; y < H; y++) {
+                if (hasInkY[y] && !inSpan) { inSpan = true; sy0 = y; }
+                else if (!hasInkY[y] && inSpan) { inSpan = false; rawSpans.push({ y0: sy0, y1: y - 1 }); }
+              }
+              if (inSpan) rawSpans.push({ y0: sy0, y1: H - 1 });
+
+              const lineSpans = [];
+              const diacriticGap = Math.max(7, Math.round(H * 0.008));
+              for (let i = 0; i < rawSpans.length; i++) {
+                const sp = rawSpans[i];
+                if (lineSpans.length > 0 && (sp.y0 - lineSpans[lineSpans.length - 1].y1) <= diacriticGap) {
+                  lineSpans[lineSpans.length - 1].y1 = sp.y1;
+                } else {
+                  lineSpans.push({ y0: sp.y0, y1: sp.y1 });
+                }
+              }
+              const validSpans = lineSpans.filter(s => (s.y1 - s.y0 + 1) >= 6);
+              if (validSpans.length === 0) { resolve(srcC.toDataURL('image/jpeg', 0.92)); return; }
+
+              // Tính chiều cao dòng trung vị để tách chính xác các Hàng (Row Bands) của thẻ VNeID
+              const heights = validSpans.map(s => s.y1 - s.y0 + 1).sort((a, b) => a - b);
+              const medH = heights[Math.floor(heights.length / 2)] || 28;
+              const maxIntraRowGap = Math.max(12, Math.round(medH * 0.92));
+
+              const rowBands = [];
+              for (let i = 0; i < validSpans.length; i++) {
+                const sp = validSpans[i];
+                if (rowBands.length > 0 && (sp.y0 - rowBands[rowBands.length - 1].y1) <= maxIntraRowGap) {
+                  rowBands[rowBands.length - 1].y1 = sp.y1;
+                } else {
+                  rowBands.push({ y0: sp.y0, y1: sp.y1 });
+                }
+              }
+
+              // Kiểm tra từng Row Band xem có rãnh trắng phân cột Trái (Nhãn) / Phải (Giá trị) không
+              const chunks = [];
+              let splitCount = 0;
+              const minGutterW = Math.max(18, Math.round(W * 0.026));
+              const searchX0 = Math.floor(W * 0.13);
+              const searchX1 = Math.ceil(W * 0.72);
+
+              const tightYBounds = (xStart, xEnd, yStart, yEnd) => {
+                let ty0 = yEnd, ty1 = yStart, found = false;
+                for (let yy = yStart; yy <= yEnd; yy++) {
+                  const rOff = yy * W * 4;
+                  for (let xx = xStart; xx <= xEnd; xx++) {
+                    if (d[rOff + xx * 4] < 165) {
+                      if (yy < ty0) ty0 = yy;
+                      if (yy > ty1) ty1 = yy;
+                      found = true;
+                      break;
+                    }
+                  }
+                }
+                if (!found) return null;
+                return { y0: Math.max(0, ty0 - 8), y1: Math.min(H - 1, ty1 + 8) };
+              };
+
+              for (let b = 0; b < rowBands.length; b++) {
+                const band = rowBands[b];
+                const py0 = Math.max(0, band.y0 - 6);
+                const py1 = Math.min(H - 1, band.y1 + 6);
+
+                const colInk = new Uint8Array(W);
+                let minInkX = W, maxInkX = -1;
+                for (let x = leftMarginX; x < rightCutX; x++) {
+                  let cnt = 0;
+                  for (let y = band.y0; y <= band.y1; y++) {
+                    if (d[(y * W + x) * 4] < 165) {
+                      cnt++;
+                      if (cnt >= 2) break;
+                    }
+                  }
+                  if (cnt >= 2) {
+                    colInk[x] = 1;
+                    if (x < minInkX) minInkX = x;
+                    if (x > maxInkX) maxInkX = x;
+                  }
+                }
+
+                let bestGStart = -1, bestGEnd = -1, curGStart = -1;
+                const scanStart = Math.max(searchX0, minInkX + Math.round(W * 0.06));
+                const scanEnd = Math.min(searchX1, maxInkX - Math.round(W * 0.055));
+
+                if (scanEnd > scanStart) {
+                  for (let x = scanStart; x <= scanEnd; x++) {
+                    if (!colInk[x]) {
+                      if (curGStart === -1) curGStart = x;
+                      const gW = x - curGStart + 1;
+                      if (gW >= minGutterW && gW > (bestGEnd - bestGStart)) {
+                        bestGStart = curGStart;
+                        bestGEnd = x;
+                      }
+                    } else {
+                      curGStart = -1;
+                    }
+                  }
+                }
+
+                if (bestGStart > -1 && (bestGEnd - bestGStart + 1) >= minGutterW) {
+                  const xMid = Math.floor((bestGStart + bestGEnd) / 2);
+                  const leftB = tightYBounds(leftMarginX, xMid, py0, py1);
+                  const rightB = tightYBounds(xMid + 1, rightCutX - 1, py0, py1);
+                  if (leftB && rightB) {
+                    splitCount++;
+                    const lx0 = Math.max(0, minInkX - 10);
+                    const rx0 = Math.max(xMid, bestGEnd - 10);
+                    const rx1 = Math.min(W - 1, maxInkX + 12);
+                    chunks.push({ sx: lx0, sy: leftB.y0, sw: xMid - lx0, sh: leftB.y1 - leftB.y0 + 1, dx: 24, gapAfter: 10 });
+                    chunks.push({ sx: rx0, sy: rightB.y0, sw: rx1 - rx0 + 1, sh: rightB.y1 - rightB.y0 + 1, dx: 40, gapAfter: 34 });
+                    continue;
+                  }
+                }
+
+                chunks.push({ sx: 0, sy: py0, sw: W, sh: py1 - py0 + 1, dx: 16, gapAfter: 26 });
+              }
+
+              if (splitCount === 0) {
+                resolve(srcC.toDataURL('image/jpeg', 0.92));
+                return;
+              }
+
+              let outH = 36;
+              let outW = W + 48;
+              chunks.forEach(ch => {
+                outH += ch.sh + ch.gapAfter;
+                if (ch.dx + ch.sw + 24 > outW) outW = ch.dx + ch.sw + 24;
+              });
+
+              const outC = document.createElement('canvas');
+              outC.width = outW;
+              outC.height = outH;
+              const oCtx = outC.getContext('2d');
+              oCtx.fillStyle = '#ffffff';
+              oCtx.fillRect(0, 0, outW, outH);
+
+              let curY = 20;
+              chunks.forEach(ch => {
+                if (ch.sw > 0 && ch.sh > 0) {
+                  oCtx.drawImage(srcC, ch.sx, ch.sy, ch.sw, ch.sh, ch.dx, curY, ch.sw, ch.sh);
+                  curY += ch.sh + ch.gapAfter;
+                }
+              });
+
+              resolve(outC.toDataURL('image/jpeg', 0.92));
+            } catch (innerErr) {
+              resolve(sourceDataUrl);
+            }
+          };
+          img.src = sourceDataUrl;
+        } catch (err) {
+          resolve(sourceDataUrl);
+        }
+      });
     }
 
     function parseClientResidenceOcrText(rawText, fallbackRoom = '', studentDob = '') {
@@ -4641,7 +5115,7 @@
         return clean.charAt(0) + clean.slice(1).replace(/O/g, '0').replace(/I/g, '1').replace(/L/g, '1').replace(/S/g, '5').replace(/B/g, '8');
       };
       let room = '';
-      const roomRx = /(?:phòng|phong|mã\s+phòng|p\.)\s*[:\-]?\s*([A-Z]\s*[0-9OILS]{2,4}[A-Z]?)/gi;
+      const roomRx = /(?:phòng|phong|ph0ng|mã\s+phòng|p\.)\s*[:\-]?\s*([A-Z]\s*[0-9OILS]{2,4}[A-Z]?)/gi;
       let mr;
       while ((mr = roomRx.exec(text)) !== null) {
         const cand = fixDigits(mr[1]);
@@ -4669,7 +5143,7 @@
         if (studentDob && fmt === studentDob) return null;
         return { fmt, ymd: yyyy * 10000 + mm * 100 + dd };
       };
-      const kwRx = /(?:đến\s+ngày|den\s+ngay|giá\s+trị\s+đến|hết\s+hạn|het\s+han|hạn\s+tạm\s+trú)[^0-9]{0,30}(\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]20\d{2})/gi;
+      const kwRx = /(?:đến\s+ngày|den\s+ngay|giá\s+trị\s+đến|hết\s+hạn|het\s+han|hạn\s+tạm\s+trú)[^0-9]{0,35}(\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]20\d{2})/gi;
       let me;
       while ((me = kwRx.exec(normText)) !== null) {
         const d = toDate(me[1]);
@@ -4696,23 +5170,27 @@
       const pctEl = document.getElementById('stuResAiProgressPct');
       const txtEl = document.getElementById('stuResAiProgressText');
       if (wrap) wrap.classList.remove('hidden');
+      if (txtEl) txtEl.textContent = 'Đang chuẩn hóa bố cục 2 cột VNeID & tăng độ nét chữ...';
+      if (bar) bar.style.width = '10%';
+      if (pctEl) pctEl.textContent = '10%';
 
       try {
-        const ocrPromise = window.Tesseract.recognize(dataUrl, 'vie', {
+        const optimizedOcrDataUrl = await prepareVneidLinearizedOcrImage(dataUrl);
+        const ocrPromise = window.Tesseract.recognize(optimizedOcrDataUrl, 'vie', {
           logger: (m) => {
             if (m && typeof m.progress === 'number') {
-              const pct = Math.max(8, Math.min(98, Math.round(m.progress * 100)));
+              const pct = Math.max(12, Math.min(98, Math.round(m.progress * 100)));
               if (bar) bar.style.width = pct + '%';
               if (pctEl) pctEl.textContent = pct + '%';
               if (txtEl) {
                 txtEl.textContent = m.status === 'recognizing text'
-                  ? 'AI đang đọc Phòng tạm trú, Ngày hết hạn & Địa chỉ thường trú trên ảnh...'
+                  ? 'AI đang đọc Nơi thường trú, Phòng tạm trú & Ngày hết hạn...'
                   : 'Đang khởi tạo mô hình AI nhận diện tiếng Việt...';
               }
             }
           }
         });
-        const timeoutPromise = new Promise(resolve => setTimeout(() => resolve(null), 22000));
+        const timeoutPromise = new Promise(resolve => setTimeout(() => resolve(null), 25000));
         const res = await Promise.race([ocrPromise, timeoutPromise]);
         if (bar) bar.style.width = '100%';
         if (pctEl) pctEl.textContent = '100%';
@@ -4735,22 +5213,31 @@
 
       try {
         let clientOcrText = '';
+        let clientParsed = { room: '', expiry: '', permanentAddress: '' };
         if (choice === 'DA_CO') {
           clientOcrText = await runClientVietnameseOcr(STATE.stuResImageBase64);
+          const stuRoom = (STATE.studentProfile && STATE.studentProfile.Room) || '';
+          const stuDob = (STATE.studentProfile && STATE.studentProfile.Dob) || '';
+          clientParsed = parseClientResidenceOcrText(clientOcrText, stuRoom, stuDob);
         }
 
         showLoading(choice === 'DA_CO'
-          ? 'Đang tải ảnh lên thư mục TinhHinh_TamTru & tổng hợp kết quả AI...'
+          ? 'Đang lưu ảnh lên thư mục TinhHinh_TamTru & lưu kết quả AI...'
           : 'Đang lưu thông tin tình hình tạm trú...');
 
         const res = await runGAS('apiStudentSubmitResidenceStatus', STATE.token, {
           hasTempRes: choice,
           imageBase64: choice === 'DA_CO' ? STATE.stuResImageBase64 : '',
           clientOcrText: clientOcrText,
+          clientParsed: clientParsed,
           studentNote: note
         });
 
-        STATE.studentResidenceReport = res.report || null;
+        const mergedReport = res.report || null;
+        if (mergedReport && choice === 'DA_CO' && !mergedReport.PermanentAddress && clientParsed.permanentAddress) {
+          mergedReport.PermanentAddress = clientParsed.permanentAddress;
+        }
+        STATE.studentResidenceReport = mergedReport;
         clearStudentResImage();
         document.getElementById('stuResNoteInput').value = '';
         renderStudentResidenceSection();
