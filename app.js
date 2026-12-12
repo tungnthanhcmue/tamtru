@@ -680,10 +680,10 @@
                 ok: true,
                 approvedCount,
                 skippedCount,
-                mailSentCount: approvedCount,
+                mailSentCount: 0,
                 approvedAt: nowStr,
                 updatedItems,
-                message: 'Đã phê duyệt & cập nhật Data Sinh viên cho ' + approvedCount + ' hồ sơ (đã gửi ' + approvedCount + ' email xác nhận phê duyệt cho sinh viên)!'
+                message: 'Đã phê duyệt & cập nhật Data Sinh viên cho ' + approvedCount + ' hồ sơ!'
               });
             }
             if (fnName === 'apiAdminResetResidenceReport') {
@@ -7109,8 +7109,6 @@
       document.getElementById('resModalExpiry').value = it.DetectedExpiry || '';
       document.getElementById('resModalPermanentAddress').value = cleanPermanentAddressResult_(it.PermanentAddress || '');
       document.getElementById('resModalSyncStu').checked = true;
-      const mailChk = document.getElementById('resModalSendApproveMail');
-      if (mailChk) mailChk.checked = (it.ApprovalStatus !== 'DA_DUYET');
 
       openModal('resProofModal');
       if (focusFieldId) {
@@ -7130,12 +7128,11 @@
       const detectedExpiry = document.getElementById('resModalExpiry').value.trim();
       const permanentAddress = cleanPermanentAddressResult_(document.getElementById('resModalPermanentAddress').value);
       const syncToStudent = document.getElementById('resModalSyncStu').checked;
-      const sendApproveEmail = Boolean(document.getElementById('resModalSendApproveMail')?.checked);
 
       try {
         showLoading('Hệ thống đang lưu cập nhật & phê duyệt hồ sơ...');
         const res = await runGAS('apiAdminUpdateResidenceReport', STATE.token, {
-          studentId, currentRoom, hasTempRes, detectedRoom, detectedExpiry, permanentAddress, syncToStudent, sendApproveEmail
+          studentId, currentRoom, hasTempRes, detectedRoom, detectedExpiry, permanentAddress, syncToStudent
         });
 
         // Cập nhật tức thì 0ms ngay trên RAM (không cần chờ tải lại toàn bộ bảng từ Google Sheets!)
@@ -7276,8 +7273,8 @@
       const ok = await uiConfirm(
         `Xác nhận PHÊ DUYỆT HÀNG LOẠT ${scopeText}?
 
-Sau khi duyệt, hệ thống sẽ đồng bộ kết quả sang bảng Data Sinh viên và tự động gửi Email phản hồi cho sinh viên: "Tình hình tạm trú của bạn đã được hệ thống phê duyệt, xin cảm ơn."`,
-        'Phê duyệt & Gửi Email xác nhận',
+Sau khi duyệt, hệ thống sẽ đồng bộ kết quả sang bảng Data Sinh viên (không gửi Email khi duyệt nhằm tiết kiệm hạn mức mail hàng ngày).`,
+        'Phê duyệt & Đồng bộ Data Sinh viên',
         `Duyệt ${targetItems.length} hồ sơ`
       );
       if (!ok) return;
@@ -7923,7 +7920,7 @@ Sau khi duyệt, hệ thống sẽ đồng bộ kết quả sang bảng Data Sin
       const ok = await uiConfirm(
         `Xác nhận PHÊ DUYỆT toàn bộ ${pendingInRoom.length} hồ sơ đang chờ duyệt thuộc Phòng tạm trú ${normCode}?
 
-Hệ thống sẽ đồng bộ sang Data Sinh viên và gửi Email xác nhận phê duyệt cho sinh viên.`,
+Hệ thống sẽ đồng bộ kết quả sang bảng Data Sinh viên (không gửi Email khi duyệt nhằm tiết kiệm hạn mức mail).`,
         `Duyệt Phòng tạm trú ${normCode}`,
         `Duyệt ${pendingInRoom.length} hồ sơ`
       );
