@@ -692,6 +692,24 @@
               </div>
             </div>
 
+            <!-- Thanh chuyển Tab con trong Tình hình tạm trú: (1) Danh sách & Duyệt hồ sơ | (2) Phòng tạm trú -->
+            <div class="flex flex-wrap items-center gap-2 bg-slate-100/90 p-1.5 rounded-2xl border border-slate-200/80 w-fit">
+              <button type="button" id="btnResSubTabOverview" onclick="switchResidenceSubTab('OVERVIEW')"
+                class="px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold bg-white text-blue-900 shadow-sm transition flex items-center gap-2">
+                <i data-lucide="list-checks" class="w-4 h-4 text-blue-700"></i>
+                <span>Danh sách &amp; Duyệt hồ sơ</span>
+                <span id="resSubTabOverviewCount" class="px-2 py-0.5 rounded-full text-[11px] bg-blue-100 text-blue-800 font-extrabold">0</span>
+              </button>
+              <button type="button" id="btnResSubTabTempRooms" onclick="switchResidenceSubTab('TEMP_ROOMS')"
+                class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold text-slate-600 hover:text-slate-900 transition flex items-center gap-2">
+                <i data-lucide="building-2" class="w-4 h-4 text-indigo-600"></i>
+                <span>Phòng tạm trú</span>
+                <span id="resSubTabTempRoomsCount" class="px-2 py-0.5 rounded-full text-[11px] bg-indigo-100 text-indigo-800 font-extrabold">0 phòng</span>
+              </button>
+            </div>
+
+            <!-- ================= SUB-PANEL 1: DANH SÁCH & DUYỆT HỒ SƠ ================= -->
+            <div id="resSubPanelOverview" class="space-y-4">
             <!-- Thanh bộ lọc đa tiêu chí -->
             <div class="flex flex-wrap items-center justify-between gap-2.5">
               <div class="flex flex-wrap items-center gap-2">
@@ -836,6 +854,85 @@
                 </thead>
                 <tbody id="resOverviewTableBody" class="divide-y divide-slate-100"></tbody>
               </table>
+            </div>
+            </div>
+
+            <!-- ================= SUB-PANEL 2: PHÒNG TẠM TRÚ (XẾP CÙNG PHÒNG VỚI NHAU & LỌC PHÒNG TẠM TRÚ) ================= -->
+            <div id="resSubPanelTempRooms" class="hidden space-y-4">
+              <div class="bg-indigo-50/70 border border-indigo-200/80 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-start gap-2.5 text-xs text-indigo-950">
+                  <i data-lucide="users" class="w-4 h-4 text-indigo-700 shrink-0 mt-0.5"></i>
+                  <div>
+                    <b>Nhóm Sinh viên theo Phòng tạm trú:</b> Các sinh viên đã cập nhật <b>Phòng tạm trú</b> trùng nhau được tự động gom và xếp liền kề trong cùng một nhóm phòng để dễ kiểm tra nhân khẩu từng phòng.
+                  </div>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <span id="resTempRoomSummaryBadge" class="px-3 py-1 rounded-full bg-white border border-indigo-200 text-indigo-900 text-xs font-extrabold">
+                    0 phòng tạm trú • 0 sinh viên
+                  </span>
+                  <button type="button" onclick="exportTempRoomGroupedExcel()"
+                    class="px-3.5 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold shadow-sm transition flex items-center gap-1.5">
+                    <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>
+                    <span>Xuất Excel Phòng tạm trú</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Thanh công cụ Lọc Phòng tạm trú -->
+              <div class="flex flex-wrap items-center justify-between gap-2.5">
+                <div class="flex flex-wrap items-center gap-2">
+                  <select id="resTempRoomBlockFilter" onchange="onResTempRoomBlockChange()"
+                    class="px-3 py-2 border border-indigo-300 rounded-xl text-xs sm:text-sm bg-indigo-50/60 text-indigo-950 font-bold">
+                    <option value="ALL">Tất cả dãy phòng tạm trú</option>
+                  </select>
+
+                  <select id="resTempRoomSelectFilter" onchange="renderAdminTempRoomGroupedTab()"
+                    class="px-3 py-2 border border-blue-300 rounded-xl text-xs sm:text-sm bg-white text-slate-900 font-bold">
+                    <option value="ALL">Tất cả phòng tạm trú</option>
+                  </select>
+
+                  <select id="resTempRoomModeFilter" onchange="renderAdminTempRoomGroupedTab()"
+                    class="px-3 py-2 border border-slate-300 rounded-xl text-xs sm:text-sm bg-slate-50 font-medium">
+                    <option value="ALL">Tất cả SV đã cập nhật phòng tạm trú</option>
+                    <option value="CUNG_PHONG_2_PLUS">Phòng có từ 2 SV cùng phòng trở lên</option>
+                    <option value="CHO_DUYET">Có hồ sơ Chờ Admin duyệt</option>
+                    <option value="DA_DUYET">Chỉ hồ sơ Đã duyệt</option>
+                    <option value="LECH_PHONG">Phòng tạm trú lệch Phòng KTX hiện tại</option>
+                    <option value="SAP_HOAC_HET_HAN">Sắp hoặc đã hết hạn tạm trú</option>
+                  </select>
+
+                  <input id="resTempRoomSearchInput" oninput="renderAdminTempRoomGroupedTab()" type="text"
+                    placeholder="Nhập mã phòng tạm trú (VD: A002), tên SV, MSSV..."
+                    class="px-3.5 py-2 border border-slate-300 rounded-xl text-xs sm:text-sm w-64 focus:ring-2 focus:ring-indigo-600 outline-none" />
+
+                  <button type="button" onclick="resetResTempRoomFilters()"
+                    class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">
+                    Đặt lại lọc
+                  </button>
+                </div>
+              </div>
+
+              <!-- Thanh bấm chọn nhanh từng Phòng tạm trú -->
+              <div id="resTempRoomChipsBar" class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100 text-xs"></div>
+
+              <!-- Bảng xếp nhóm Sinh viên cùng Phòng tạm trú -->
+              <div class="overflow-x-auto rounded-xl border border-slate-200/80">
+                <table class="w-full text-xs sm:text-[13px] text-left border-collapse">
+                  <thead>
+                    <tr class="bg-slate-50 border-b border-slate-200 text-slate-600 text-[10.5px] font-extrabold uppercase tracking-wide">
+                      <th class="px-2.5 py-2.5 w-10 text-center">STT</th>
+                      <th class="px-2.5 py-2.5 whitespace-nowrap">Phòng tạm trú</th>
+                      <th class="px-2.5 py-2.5 whitespace-nowrap">Sinh viên cùng phòng / MSSV</th>
+                      <th class="px-2.5 py-2.5 whitespace-nowrap">Phòng KTX hiện tại</th>
+                      <th class="px-2.5 py-2.5 whitespace-nowrap">Trạng thái duyệt</th>
+                      <th class="px-2.5 py-2.5 whitespace-nowrap">Hết hạn TT</th>
+                      <th class="px-2.5 py-2.5 min-w-[250px] w-[30%]">Địa chỉ thường trú</th>
+                      <th class="px-2.5 py-2.5 text-right whitespace-nowrap">Thao tác</th>
+                    </tr>
+                  </thead>
+                  <tbody id="resTempRoomGroupedTableBody" class="divide-y divide-slate-100"></tbody>
+                </table>
+              </div>
             </div>
           </div>
         </section>
@@ -1472,7 +1569,7 @@
             <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-3.5 flex items-start gap-3 text-xs text-emerald-900">
               <i data-lucide="shield-check" class="w-5 h-5 text-emerald-600 shrink-0 mt-0.5"></i>
               <div>
-                <b>Bảo mật OTP Quản trị &amp; Đồng bộ tự động sheet Users (10 cột):</b> Đăng nhập Quản trị / Chuyên viên bắt buộc gửi thẳng OTP tới đúng địa chỉ <b>Email (Cột I)</b> đã cấu hình sẵn trong sheet <code>Users</code> (từ chối đăng nhập ngay nếu chưa điền Email). Hệ thống tự động đối chiếu số CCCD ở <b>Cột A sheet Users</b> khớp với <b>Cột F sheet Students</b> để đồng bộ ngay <b>Cột A sheet Students</b> vào <b>StudentId (Cột E)</b> và <b>MSSV (Cột J)</b> của sheet <code>Users</code>.
+                <b>Chính sách Bảo mật OTP Email 2 Lớp:</b> Sinh viên đăng nhập 100% qua <b>Mã OTP gửi tới Email</b> trong bảng Data SV. Tài khoản <b>Quản trị viên</b> và <b>Chuyên viên</b> bắt buộc gửi thẳng OTP tới đúng địa chỉ <b>Email đã cấu hình sẵn</b> trong bảng Tài khoản (từ chối đăng nhập nếu chưa có Email).
               </div>
             </div>
 
@@ -1482,32 +1579,22 @@
                   <option value="ALL">Tất cả vai trò</option>
                   <option value="ADMIN">Quản trị viên (ADMIN)</option>
                   <option value="STAFF">Chuyên viên (STAFF)</option>
-                  <option value="STUDENT">Tài khoản Sinh viên (Xem StudentId &amp; MSSV đã đồng bộ)</option>
-                  <option value="ALL_ROWS">Toàn bộ dòng sheet Users (Nội bộ + Sinh viên)</option>
                 </select>
-                <input id="filterUserSearch" oninput="renderUsersTable()" type="text" placeholder="Tìm tài khoản/CCCD, MSSV, họ tên..."
-                  class="px-3.5 py-2 border border-slate-300 rounded-xl text-sm w-64" />
+                <input id="filterUserSearch" oninput="renderUsersTable()" type="text" placeholder="Tìm tài khoản, họ tên, email..."
+                  class="px-3.5 py-2 border border-slate-300 rounded-xl text-sm w-60" />
               </div>
-              <div class="flex flex-wrap items-center gap-2">
-                <button type="button" onclick="syncUsersMssvStudentIdUI()" class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs sm:text-sm font-bold shadow-sm flex items-center gap-1.5">
-                  <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
-                  <span>Đồng bộ ngay MSSV &amp; StudentId</span>
-                </button>
-                <button type="button" onclick="openUserModal()" class="px-4 py-2 bg-blue-700 hover:bg-blue-800 text-white rounded-xl text-xs sm:text-sm font-bold shadow-sm">
-                  + Tạo tài khoản nội bộ
-                </button>
-              </div>
+              <button type="button" onclick="openUserModal()" class="px-4 py-2 bg-blue-700 hover:bg-blue-800 text-white rounded-xl text-xs sm:text-sm font-bold shadow-sm">
+                + Tạo tài khoản nội bộ
+              </button>
             </div>
 
             <div class="overflow-x-auto rounded-xl border border-slate-200/80">
               <table class="w-full text-sm text-left border-collapse">
                 <thead>
                   <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase text-slate-600">
-                    <th class="p-3">Tên ĐN / CCCD (Cột A)</th>
+                    <th class="p-3">Tên đăng nhập</th>
                     <th class="p-3">Họ và tên</th>
-                    <th class="p-3">StudentId (Cột E)</th>
-                    <th class="p-3">MSSV (Cột J)</th>
-                    <th class="p-3">Email nhận mã OTP (Cột I)</th>
+                    <th class="p-3">Email nhận mã OTP</th>
                     <th class="p-3">Vai trò</th>
                     <th class="p-3">Trạng thái</th>
                     <th class="p-3">Đăng nhập gần nhất</th>

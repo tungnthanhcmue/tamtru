@@ -229,6 +229,29 @@
       headChanges: [],
       residenceReports: [
         {
+          ReportId: 'TT_261200',
+          StudentId: 'SV_01',
+          Mssv: 'SV2026001',
+          FullName: 'Nguyễn Hồ Thảo Chi',
+          Cccd: '054306000870',
+          Email: 'sinhvien01@gmail.com',
+          CurrentRoom: 'A002',
+          HasTempRes: 'DA_CO',
+          DetectedRoom: 'A002',
+          DetectedExpiry: '30/06/2027',
+          PermanentAddress: 'TỔ 07, ẤP TÂN THÀNH, Xã Tân Tập, Tỉnh Tây Ninh',
+          AiRawText: 'Thông tin cư trú VNeID - Nơi thường trú: TỔ 07, ẤP TÂN THÀNH, Xã Tân Tập, Tỉnh Tây Ninh. Nơi tạm trú: Phòng A002 KTX Trường ĐH Sư phạm TP.HCM.',
+          AiSource: 'NEURAL_OCR_AI',
+          ImageDataUrl: '',
+          HasImage: false,
+          StudentNote: 'Cùng phòng tạm trú A002',
+          RemindCount: 0,
+          LastRemindAt: '',
+          UpdatedAt: '11/12/2026 09:10:00',
+          ApprovalStatus: 'CHO_DUYET',
+          ApprovedAt: ''
+        },
+        {
           ReportId: 'TT_261201',
           StudentId: 'SV_02',
           Mssv: '49.01.104.018',
@@ -273,17 +296,36 @@
           UpdatedAt: '10/12/2026 15:05:00',
           ApprovalStatus: 'CHO_DUYET',
           ApprovedAt: ''
+        },
+        {
+          ReportId: 'TT_261203',
+          StudentId: 'SV_04',
+          Mssv: '49.01.105.026',
+          FullName: 'Trần Minh Khôi',
+          Cccd: '079204005112',
+          Email: 'sinhvien04@gmail.com',
+          CurrentRoom: 'E303',
+          HasTempRes: 'DA_CO',
+          DetectedRoom: 'E303',
+          DetectedExpiry: '30/06/2027',
+          PermanentAddress: 'Ấp Bình Hòa, Xã Bình Châu, Huyện Xuyên Mộc, Tỉnh Bà Rịa - Vũng Tàu',
+          AiRawText: 'Thông tin cư trú VNeID - Nơi thường trú: Ấp Bình Hòa, Xã Bình Châu, Huyện Xuyên Mộc, Tỉnh Bà Rịa - Vũng Tàu. Nơi tạm trú: Phòng E303 KTX ĐH Sư phạm TP.HCM.',
+          AiSource: 'NEURAL_OCR_AI',
+          ImageDataUrl: '',
+          HasImage: false,
+          StudentNote: 'Chủ hộ phòng E303',
+          RemindCount: 0,
+          LastRemindAt: '',
+          UpdatedAt: '10/12/2026 16:00:00',
+          ApprovalStatus: 'DA_DUYET',
+          ApprovedAt: '10/12/2026 16:30:00'
         }
       ],
       staffOtpCode: '682419',
       activeStaffUser: 'admin',
       users: [
-        { Username: 'admin', FullName: 'Quản trị viên KTX Trường ĐH Sư phạm TP.HCM', Email: 'quantri.ktx@hcmue.edu.vn', Role: 'ADMIN', StudentId: '', MSSV: '', Status: 'ACTIVE', LastLogin: '11/12/2026 08:45:00' },
-        { Username: 'chuyenvien', FullName: 'Chuyên viên Quản lý Hồ sơ KTX', Email: 'chuyenvien.ktx@hcmue.edu.vn', Role: 'STAFF', StudentId: '', MSSV: '', Status: 'ACTIVE', LastLogin: '10/12/2026 16:20:00' },
-        { Username: '054306000870', FullName: 'Nguyễn Hồ Thảo Chi', Email: 'sinhvien01@gmail.com', Role: 'STUDENT', StudentId: 'SV_01', MSSV: 'SV_01', Status: 'OTP_ONLY', LastLogin: '-' },
-        { Username: '058305000606', FullName: 'Đàng Nữ Hoàng Phương', Email: 'sinhvien02@gmail.com', Role: 'STUDENT', StudentId: 'SV_02', MSSV: 'SV_02', Status: 'OTP_ONLY', LastLogin: '-' },
-        { Username: '079206003421', FullName: 'Lê Quốc Bảo', Email: 'sinhvien03@gmail.com', Role: 'STUDENT', StudentId: 'SV_03', MSSV: 'SV_03', Status: 'OTP_ONLY', LastLogin: '-' },
-        { Username: '079204005112', FullName: 'Trần Minh Khôi', Email: 'sinhvien04@gmail.com', Role: 'STUDENT', StudentId: 'SV_04', MSSV: 'SV_04', Status: 'OTP_ONLY', LastLogin: '-' }
+        { Username: 'admin', FullName: 'Quản trị viên KTX Trường ĐH Sư phạm TP.HCM', Email: 'quantri.ktx@hcmue.edu.vn', Role: 'ADMIN', Status: 'ACTIVE', LastLogin: '11/12/2026 08:45:00' },
+        { Username: 'chuyenvien', FullName: 'Chuyên viên Quản lý Hồ sơ KTX', Email: 'chuyenvien.ktx@hcmue.edu.vn', Role: 'STAFF', Status: 'ACTIVE', LastLogin: '10/12/2026 16:20:00' }
       ],
       logs: [
         { Timestamp: '11/12/2026 08:45:12', Username: 'admin', Role: 'ADMIN', Action: 'HARDEN_SPREADSHEET_100', Target: 'ALL_SHEETS', Detail: 'Khóa bảo vệ 9/9 sheet, ẩn 3 sheet hệ thống, bật 100% OTP Email' },
@@ -873,31 +915,6 @@
               return resolve({ ok: true, message: 'Đã gửi Email thông báo mời sinh viên xác thực OTP & ký hồ sơ!' });
             }
             if (fnName === 'apiGetHeadChanges') return resolve({ ok: true, items: [...DEMO_DB.headChanges] });
-            if (fnName === 'apiSyncUsersMssvAndStudentId' || fnName === 'apiSyncAllStudentAccounts') {
-              const cccdToColA = {};
-              DEMO_DB.students.forEach(s => {
-                const c = String(s.Cccd || '').replace(/[^0-9]/g, '');
-                if (c && s.StudentId) cccdToColA[c] = String(s.StudentId);
-              });
-              let matched = 0, updated = 0;
-              DEMO_DB.users.forEach(u => {
-                const uc = String(u.Username || '').replace(/[^0-9]/g, '');
-                if (uc.length >= 9 && cccdToColA[uc]) {
-                  matched++;
-                  const val = cccdToColA[uc];
-                  if (u.StudentId !== val || u.MSSV !== val) updated++;
-                  u.StudentId = val;
-                  u.MSSV = val;
-                }
-              });
-              return resolve({
-                ok: true,
-                matched,
-                updated,
-                totalUsers: DEMO_DB.users.length,
-                message: `Đã đồng bộ ngay lập tức sheet Users: Khớp số CCCD ${matched} dòng, cập nhật ${updated} dòng tại cột StudentId (Cột E) và cột MSSV (Cột J) từ Cột A sheet Students.`
-              });
-            }
             if (fnName === 'apiGetUsers') return resolve({ ok: true, users: [...DEMO_DB.users] });
             if (fnName === 'apiSaveUser') {
               const u = args[1] || {};
@@ -4023,83 +4040,36 @@
       } catch (err) { toast(err.message, 'error'); }
     }
 
-    async function syncUsersMssvStudentIdUI() {
-      try {
-        showLoading('Hệ thống đang đối chiếu CCCD (Cột A Users = Cột F Students) để đồng bộ StudentId (Cột E) & MSSV (Cột J)...');
-        const res = await runGAS('apiSyncAllStudentAccounts', STATE.token);
-        if (!res || !res.ok) {
-          toast((res && res.message) || 'Đồng bộ chưa thành công.', 'error');
-          return;
-        }
-        toast(res.message || 'Đã đồng bộ xong cột StudentId (Cột E) & MSSV (Cột J) trong sheet Users!');
-        await loadUsers(true);
-      } catch (err) {
-        toast(err.message, 'error');
-      } finally {
-        hideLoading();
-      }
-    }
-
     function renderUsersTable() {
       const role = document.getElementById('filterUserRole').value;
       const q = document.getElementById('filterUserSearch').value.trim().toLowerCase();
-      const filtered = (STATE.users || []).filter(u => {
-        const uRole = String(u.Role || '').toUpperCase();
-        if (role === 'ALL') {
-          if (uRole === 'STUDENT') return false;
-        } else if (role === 'STUDENT') {
-          if (uRole !== 'STUDENT') return false;
-        } else if (role === 'ADMIN' || role === 'STAFF') {
-          if (uRole !== role) return false;
-        }
-        if (!q) return true;
-        return (
-          String(u.Username || '').toLowerCase().includes(q) ||
-          String(u.FullName || '').toLowerCase().includes(q) ||
-          String(u.StudentId || '').toLowerCase().includes(q) ||
-          String(u.MSSV || '').toLowerCase().includes(q) ||
-          String(u.Email || '').toLowerCase().includes(q)
-        );
-      });
+      const list = (STATE.users || [])
+        .filter(u => String(u.Role || '').toUpperCase() !== 'STUDENT')
+        .filter(u => (role === 'ALL' || u.Role === role) && (!q || String(u.Username || '').toLowerCase().includes(q) || String(u.FullName || '').toLowerCase().includes(q) || String(u.Email || '').toLowerCase().includes(q)));
       const tbody = document.getElementById('usersTableBody');
-      if (filtered.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="9" class="p-8 text-center text-slate-400">Chưa có tài khoản nào khớp bộ lọc.</td></tr>`;
+      if (list.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" class="p-8 text-center text-slate-400">Chưa có tài khoản nội bộ nào khớp bộ lọc.</td></tr>`;
         return;
       }
-      const list = filtered.slice(0, 250);
-      const overflowNote = filtered.length > 250
-        ? `<tr><td colspan="9" class="p-2.5 text-center text-xs text-slate-500 bg-slate-50">Đang hiển thị 250 / ${filtered.length} dòng (dùng ô tìm kiếm để lọc nhanh theo CCCD / MSSV).</td></tr>`
-        : '';
-      tbody.innerHTML = list.map(u => {
-        const isStu = String(u.Role || '').toUpperCase() === 'STUDENT';
-        const roleBadge = u.Role === 'ADMIN'
-          ? 'bg-purple-100 text-purple-800'
-          : (isStu ? 'bg-slate-100 text-slate-700' : 'bg-blue-100 text-blue-800');
-        return `
+      tbody.innerHTML = list.map(u => `
         <tr class="hover:bg-slate-50/80">
           <td class="p-3 font-mono font-bold text-slate-900">${esc(u.Username)}</td>
           <td class="p-3 font-semibold">${esc(u.FullName)}</td>
-          <td class="p-3 font-mono text-xs font-bold text-indigo-800">${u.StudentId ? esc(u.StudentId) : '<span class="text-slate-300">-</span>'}</td>
-          <td class="p-3 font-mono text-xs font-bold text-emerald-800">${u.MSSV ? esc(u.MSSV) : '<span class="text-slate-300">-</span>'}</td>
           <td class="p-3 text-xs">
             ${u.Email
               ? `<span class="font-mono font-semibold text-blue-800">${esc(u.Email)}</span>`
-              : (isStu
-                  ? `<span class="text-slate-400">OTP theo Data SV</span>`
-                  : `<button type="button" onclick="openEditUserModal('${esc(u.Username)}')" class="px-2 py-0.5 rounded bg-rose-100 hover:bg-rose-200 text-rose-900 font-bold text-[11px]">Chưa có Email (Chặn ĐN)</button>`)}
+              : `<button type="button" onclick="openEditUserModal('${esc(u.Username)}')" class="px-2 py-0.5 rounded bg-rose-100 hover:bg-rose-200 text-rose-900 font-bold text-[11px]">Chưa có Email (Chặn ĐN)</button>`}
           </td>
-          <td class="p-3"><span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${roleBadge}">${esc(u.Role)}</span></td>
-          <td class="p-3"><span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${u.Status === 'ACTIVE' ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-700'}">${esc(u.Status)}</span></td>
+          <td class="p-3"><span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${u.Role === 'ADMIN' ? 'bg-purple-100 text-purple-800' : 'bg-blue-100 text-blue-800'}">${esc(u.Role)}</span></td>
+          <td class="p-3"><span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${u.Status === 'ACTIVE' ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">${esc(u.Status)}</span></td>
           <td class="p-3 text-xs text-slate-500">${esc(u.LastLogin || '-')}</td>
           <td class="p-3 text-right space-x-1 whitespace-nowrap">
-            ${isStu
-              ? `<span class="text-[11px] text-emerald-700 font-semibold">Đồng bộ theo CCCD</span>`
-              : `<button type="button" onclick="openEditUserModal('${esc(u.Username)}')" class="px-2.5 py-1 text-xs bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 rounded-lg font-bold">Sửa / Email</button>
-                 <button type="button" onclick="resetUserPwd('${esc(u.Username)}')" class="px-2.5 py-1 text-xs bg-amber-100 hover:bg-amber-200 text-amber-900 rounded-lg font-bold">Đặt lại MK</button>
-                 <button type="button" onclick="toggleUserStatus('${esc(u.Username)}')" class="px-2.5 py-1 text-xs bg-slate-100 hover:bg-slate-200 rounded-lg font-bold">${u.Status === 'ACTIVE' ? 'Khóa' : 'Mở khóa'}</button>`}
+            <button type="button" onclick="openEditUserModal('${esc(u.Username)}')" class="px-2.5 py-1 text-xs bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 rounded-lg font-bold">Sửa / Email</button>
+            <button type="button" onclick="resetUserPwd('${esc(u.Username)}')" class="px-2.5 py-1 text-xs bg-amber-100 hover:bg-amber-200 text-amber-900 rounded-lg font-bold">Đặt lại MK</button>
+            <button type="button" onclick="toggleUserStatus('${esc(u.Username)}')" class="px-2.5 py-1 text-xs bg-slate-100 hover:bg-slate-200 rounded-lg font-bold">${u.Status === 'ACTIVE' ? 'Khóa' : 'Mở khóa'}</button>
           </td>
-        </tr>`;
-      }).join('') + overflowNote;
+        </tr>
+      `).join('');
     }
 
     function openUserModal() {
@@ -6912,6 +6882,10 @@
 
       const tbody = document.getElementById('resOverviewTableBody');
       if (!tbody) return;
+      const ovCntEl = document.getElementById('resSubTabOverviewCount');
+      if (ovCntEl) ovCntEl.textContent = String(total);
+      renderAdminTempRoomGroupedTab();
+
       if (list.length === 0) {
         tbody.innerHTML = `<tr><td colspan="9" class="p-10 text-center text-slate-400">Không có sinh viên nào khớp bộ lọc Tình hình tạm trú.</td></tr>`;
         updateResFilterEmailButtonLabels([]);
@@ -7601,6 +7575,425 @@ Sau khi duyệt, hệ thống sẽ đồng bộ kết quả sang bảng Data Sin
 
     async function sendResidenceEmailsToFilteredUnupdatedUI() {
       return sendResidenceEmailsByFilterUI('NHAC_NHO');
+    }
+
+
+    // ----------------- SUB-TAB "PHÒNG TẠM TRÚ" (GOM NHÓM CÙNG PHÒNG TẠM TRÚ & LỌC PHÒNG TẠM TRÚ) -----------------
+    STATE.activeResidenceSubTab = 'OVERVIEW';
+
+    function normalizeTempRoomCode(raw) {
+      let s = String(raw || '').trim().toUpperCase();
+      if (!s) return '';
+      s = s.replace(/^PH[ÒO]NG\s+/i, '').replace(/\s+/g, '');
+      return s;
+    }
+
+    function switchResidenceSubTab(subTab) {
+      const mode = subTab === 'TEMP_ROOMS' ? 'TEMP_ROOMS' : 'OVERVIEW';
+      STATE.activeResidenceSubTab = mode;
+      const pOverview = document.getElementById('resSubPanelOverview');
+      const pRooms = document.getElementById('resSubPanelTempRooms');
+      const bOverview = document.getElementById('btnResSubTabOverview');
+      const bRooms = document.getElementById('btnResSubTabTempRooms');
+
+      if (pOverview) pOverview.classList.toggle('hidden', mode !== 'OVERVIEW');
+      if (pRooms) pRooms.classList.toggle('hidden', mode !== 'TEMP_ROOMS');
+
+      if (bOverview) {
+        bOverview.className = mode === 'OVERVIEW'
+          ? 'px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold bg-white text-blue-900 shadow-sm transition flex items-center gap-2'
+          : 'px-4 py-2 rounded-xl text-xs sm:text-sm font-bold text-slate-600 hover:text-slate-900 transition flex items-center gap-2';
+      }
+      if (bRooms) {
+        bRooms.className = mode === 'TEMP_ROOMS'
+          ? 'px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold bg-white text-indigo-900 shadow-sm transition flex items-center gap-2'
+          : 'px-4 py-2 rounded-xl text-xs sm:text-sm font-bold text-slate-600 hover:text-slate-900 transition flex items-center gap-2';
+      }
+      if (mode === 'TEMP_ROOMS') {
+        renderAdminTempRoomGroupedTab();
+      }
+      refreshIcons();
+    }
+
+    function getAllStudentsWithUpdatedTempRoom() {
+      return (STATE.adminResidenceItems || []).filter(it => {
+        if (!it.IsUpdated) return false;
+        const tRoom = normalizeTempRoomCode(it.DetectedRoom);
+        return Boolean(tRoom && (it.HasTempRes === 'DA_CO' || tRoom.length >= 2));
+      });
+    }
+
+    function buildTempRoomGroupsMap(items) {
+      const map = new Map();
+      items.forEach(it => {
+        const code = normalizeTempRoomCode(it.DetectedRoom);
+        if (!code) return;
+        if (!map.has(code)) {
+          map.set(code, {
+            roomCode: code,
+            block: extractClientRoomBlock(code),
+            students: []
+          });
+        }
+        map.get(code).students.push(it);
+      });
+
+      const groups = Array.from(map.values()).sort((a, b) =>
+        a.roomCode.localeCompare(b.roomCode, 'vi', { numeric: true, sensitivity: 'base' })
+      );
+      groups.forEach(g => {
+        g.students.sort((a, b) => {
+          const aApp = a.ApprovalStatus === 'DA_DUYET' ? 0 : 1;
+          const bApp = b.ApprovalStatus === 'DA_DUYET' ? 0 : 1;
+          if (aApp !== bApp) return aApp - bApp;
+          return String(a.FullName || '').localeCompare(String(b.FullName || ''), 'vi');
+        });
+      });
+      return groups;
+    }
+
+    function populateTempRoomFilterDropdowns(allGroups, totalStudentsWithRoom) {
+      const blkSel = document.getElementById('resTempRoomBlockFilter');
+      const rmSel = document.getElementById('resTempRoomSelectFilter');
+      const tabBadge = document.getElementById('resSubTabTempRoomsCount');
+      if (tabBadge) {
+        tabBadge.textContent = `${allGroups.length} phòng • ${totalStudentsWithRoom} SV`;
+      }
+      if (!blkSel || !rmSel) return { activeBlock: 'ALL', activeRoom: 'ALL' };
+
+      const prevBlk = blkSel.value || 'ALL';
+      const prevRm = rmSel.value || 'ALL';
+
+      const blockStats = {};
+      allGroups.forEach(g => {
+        const b = g.block || 'KHÁC';
+        if (!blockStats[b]) blockStats[b] = { rooms: 0, students: 0 };
+        blockStats[b].rooms += 1;
+        blockStats[b].students += g.students.length;
+      });
+      const blocks = Object.keys(blockStats).sort((a, b) => a.localeCompare(b, 'vi'));
+
+      blkSel.innerHTML = `<option value="ALL">Tất cả dãy (${allGroups.length} phòng • ${totalStudentsWithRoom} SV)</option>` +
+        blocks.map(b => `<option value="${esc(b)}">Dãy ${esc(b)} (${blockStats[b].rooms} phòng • ${blockStats[b].students} SV)</option>`).join('');
+      const activeBlock = blocks.includes(prevBlk) ? prevBlk : 'ALL';
+      blkSel.value = activeBlock;
+
+      const roomsInBlock = allGroups.filter(g => activeBlock === 'ALL' || (g.block || 'KHÁC') === activeBlock);
+      const stuInBlock = roomsInBlock.reduce((acc, g) => acc + g.students.length, 0);
+
+      rmSel.innerHTML = `<option value="ALL">${activeBlock === 'ALL'
+        ? `Tất cả phòng tạm trú (${roomsInBlock.length} phòng • ${stuInBlock} SV)`
+        : `Tất cả phòng tạm trú Dãy ${esc(activeBlock)} (${roomsInBlock.length} phòng)`}</option>` +
+        roomsInBlock.map(g => `<option value="${esc(g.roomCode)}">Phòng tạm trú ${esc(g.roomCode)} (${g.students.length} SV)</option>`).join('');
+      const activeRoom = roomsInBlock.some(g => g.roomCode === prevRm) ? prevRm : 'ALL';
+      rmSel.value = activeRoom;
+
+      renderTempRoomQuickChips(roomsInBlock, activeRoom, stuInBlock);
+      return { activeBlock, activeRoom };
+    }
+
+    function renderTempRoomQuickChips(roomsInBlock, activeRoom, stuInBlock) {
+      const bar = document.getElementById('resTempRoomChipsBar');
+      if (!bar) return;
+      if (roomsInBlock.length === 0) {
+        bar.innerHTML = `<span class="text-slate-400 italic">Chưa có phòng tạm trú nào được cập nhật.</span>`;
+        return;
+      }
+      const allCls = activeRoom === 'ALL'
+        ? 'px-3 py-1.5 rounded-xl bg-indigo-700 text-white font-extrabold shadow-sm transition'
+        : 'px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold transition';
+
+      const maxChips = 45;
+      const visibleRooms = roomsInBlock.slice(0, maxChips);
+      const extraCnt = roomsInBlock.length - visibleRooms.length;
+
+      bar.innerHTML = `
+        <span class="text-slate-500 font-bold mr-1">Chọn nhanh Phòng tạm trú:</span>
+        <button type="button" onclick="selectTempRoomQuickChip('ALL')" class="${allCls}">Tất cả (${roomsInBlock.length} phòng • ${stuInBlock} SV)</button>
+        ${visibleRooms.map(g => {
+          const isAct = activeRoom === g.roomCode;
+          const cls = isAct
+            ? 'px-3 py-1.5 rounded-xl bg-indigo-700 text-white font-extrabold shadow-sm transition'
+            : 'px-2.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-950 border border-indigo-200 font-bold transition';
+          return `<button type="button" onclick="selectTempRoomQuickChip('${esc(g.roomCode)}')" class="${cls}">${esc(g.roomCode)} <span class="${isAct ? 'text-indigo-200' : 'text-indigo-600'}">(${g.students.length})</span></button>`;
+        }).join('')}
+        ${extraCnt > 0 ? `<span class="text-slate-400 font-semibold ml-1">+${extraCnt} phòng khác (chọn trong menu thả xuống)</span>` : ''}
+      `;
+    }
+
+    function selectTempRoomQuickChip(roomCode) {
+      const rmSel = document.getElementById('resTempRoomSelectFilter');
+      if (rmSel) rmSel.value = roomCode || 'ALL';
+      renderAdminTempRoomGroupedTab();
+    }
+
+    function onResTempRoomBlockChange() {
+      const rmSel = document.getElementById('resTempRoomSelectFilter');
+      if (rmSel) rmSel.value = 'ALL';
+      renderAdminTempRoomGroupedTab();
+    }
+
+    function resetResTempRoomFilters() {
+      const b = document.getElementById('resTempRoomBlockFilter');
+      const r = document.getElementById('resTempRoomSelectFilter');
+      const m = document.getElementById('resTempRoomModeFilter');
+      const q = document.getElementById('resTempRoomSearchInput');
+      if (b) b.value = 'ALL';
+      if (r) r.value = 'ALL';
+      if (m) m.value = 'ALL';
+      if (q) q.value = '';
+      renderAdminTempRoomGroupedTab();
+    }
+
+    function getFilteredTempRoomGroups() {
+      const baseStudents = getAllStudentsWithUpdatedTempRoom();
+      const allGroups = buildTempRoomGroupsMap(baseStudents);
+      const { activeBlock, activeRoom } = populateTempRoomFilterDropdowns(allGroups, baseStudents.length);
+
+      const mode = document.getElementById('resTempRoomModeFilter')?.value || 'ALL';
+      const q = (document.getElementById('resTempRoomSearchInput')?.value || '').trim().toLowerCase();
+
+      const filteredGroups = [];
+      allGroups.forEach(g => {
+        if (activeBlock !== 'ALL' && (g.block || 'KHÁC') !== activeBlock) return;
+        if (activeRoom !== 'ALL' && g.roomCode !== activeRoom) return;
+        if (mode === 'CUNG_PHONG_2_PLUS' && g.students.length < 2) return;
+
+        let matchedStudents = g.students.filter(it => {
+          if (mode === 'CHO_DUYET' && it.ApprovalStatus === 'DA_DUYET') return false;
+          if (mode === 'DA_DUYET' && it.ApprovalStatus !== 'DA_DUYET') return false;
+          if (mode === 'LECH_PHONG' && !it.RoomMismatch) return false;
+          if (mode === 'SAP_HOAC_HET_HAN' && it.ExpiryState !== 'SAP_HET_HAN' && it.ExpiryState !== 'HET_HAN') return false;
+          if (q) {
+            const roomMatchesQuery = g.roomCode.toLowerCase().includes(q) || ('phòng ' + g.roomCode.toLowerCase()).includes(q);
+            if (roomMatchesQuery) return true;
+            const hay = [
+              it.FullName, it.Mssv, it.Cccd, it.Email, it.CurrentRoom, it.DetectedRoom, it.DetectedExpiry, it.PermanentAddress
+            ].join(' ').toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          return true;
+        });
+
+        if (matchedStudents.length > 0) {
+          filteredGroups.push({
+            roomCode: g.roomCode,
+            block: g.block,
+            totalInRoom: g.students.length,
+            students: matchedStudents
+          });
+        }
+      });
+
+      return { filteredGroups, totalRoomsAll: allGroups.length, totalStudentsAll: baseStudents.length, activeRoom };
+    }
+
+    function renderAdminTempRoomGroupedTab() {
+      const tbody = document.getElementById('resTempRoomGroupedTableBody');
+      if (!tbody) return;
+
+      const { filteredGroups, activeRoom } = getFilteredTempRoomGroups();
+      const shownStudentsCount = filteredGroups.reduce((acc, g) => acc + g.students.length, 0);
+
+      const sumBadge = document.getElementById('resTempRoomSummaryBadge');
+      if (sumBadge) {
+        sumBadge.textContent = `${filteredGroups.length} phòng tạm trú • ${shownStudentsCount} sinh viên`;
+      }
+
+      if (filteredGroups.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="8" class="p-10 text-center text-slate-400">Chưa có sinh viên nào cập nhật Phòng tạm trú khớp với bộ lọc hiện tại.</td></tr>`;
+        return;
+      }
+
+      const htmlParts = [];
+      filteredGroups.forEach(group => {
+        const approvedCnt = group.students.filter(s => s.ApprovalStatus === 'DA_DUYET').length;
+        const pendingCnt = group.students.length - approvedCnt;
+        const mismatchCnt = group.students.filter(s => s.RoomMismatch).length;
+        const isIsolated = activeRoom === group.roomCode;
+
+        // Thanh tiêu đề nhóm từng Phòng tạm trú để các sinh viên cùng phòng được xếp gom rõ ràng với nhau
+        htmlParts.push(`
+          <tr class="bg-indigo-50/90 border-y-2 border-indigo-200/80">
+            <td colspan="8" class="px-3.5 py-2.5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-indigo-700 text-white font-mono font-extrabold text-xs shadow-sm">
+                    <span>Phòng tạm trú: ${esc(group.roomCode)}</span>
+                  </span>
+                  ${group.block ? `<span class="px-2 py-0.5 rounded-md bg-white border border-indigo-200 text-indigo-900 text-[11px] font-bold">Dãy ${esc(group.block)}</span>` : ''}
+                  <span class="px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-900 text-xs font-extrabold">
+                    ${group.students.length} sinh viên cùng phòng
+                  </span>
+                  <span class="text-[11px] text-emerald-800 font-bold">Đã duyệt: ${approvedCnt}</span>
+                  ${pendingCnt > 0 ? `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[11px] font-bold">Chờ duyệt: ${pendingCnt}</span>` : ''}
+                  ${mismatchCnt > 0 ? `<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[11px] font-bold">Lệch phòng KTX: ${mismatchCnt}</span>` : ''}
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  ${pendingCnt > 0 ? `
+                    <button type="button" onclick="approveTempRoomGroupUI('${esc(group.roomCode)}')"
+                      class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shadow-sm transition">
+                      Duyệt cả phòng ${esc(group.roomCode)} (${pendingCnt})
+                    </button>` : ''}
+                  <button type="button" onclick="selectTempRoomQuickChip('${isIsolated ? 'ALL' : esc(group.roomCode)}')"
+                    class="px-2.5 py-1 rounded-lg bg-white hover:bg-indigo-100 text-indigo-900 border border-indigo-300 text-[11px] font-bold transition">
+                    ${isIsolated ? 'Hiện tất cả phòng' : ('Chỉ lọc phòng ' + esc(group.roomCode))}
+                  </button>
+                </div>
+              </div>
+            </td>
+          </tr>
+        `);
+
+        group.students.forEach((it, idxInRoom) => {
+          const isApproved = it.ApprovalStatus === 'DA_DUYET';
+          const tsShort = formatCompactDateTime(isApproved ? (it.ApprovedAt || it.UpdatedAt) : it.UpdatedAt);
+          const curRoomNorm = normalizeTempRoomCode(it.CurrentRoom);
+          const sameAsKtx = curRoomNorm && curRoomNorm === group.roomCode;
+
+          htmlParts.push(`
+            <tr class="hover:bg-slate-50/90 transition align-top ${!isApproved ? 'bg-amber-50/15' : ''}">
+              <td class="px-2.5 py-2.5 text-center font-mono text-xs font-bold text-slate-500">#${idxInRoom + 1}</td>
+              <td class="px-2.5 py-2.5 whitespace-nowrap">
+                <button type="button" onclick="openResProofModal('${esc(it.StudentId)}', 'resModalRoom')"
+                  class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 font-mono font-extrabold text-indigo-900 text-xs transition"
+                  title="Bấm để chỉnh sửa Phòng tạm trú">
+                  ${esc(group.roomCode)}
+                </button>
+              </td>
+              <td class="px-2.5 py-2.5 max-w-[210px]">
+                <div class="font-bold text-slate-900 text-[13px] leading-snug">${esc(it.FullName)}</div>
+                <div class="text-[11px] font-mono text-slate-500 whitespace-nowrap">${esc(it.Mssv || '-')} • ${esc(it.Cccd)}</div>
+                <div class="text-[10.5px] text-slate-500 truncate max-w-[200px]" title="${esc(it.Email || '')}">${esc(it.Email || 'Chưa có Email')}</div>
+              </td>
+              <td class="px-2.5 py-2.5 text-xs whitespace-nowrap">
+                <button type="button" onclick="openResProofModal('${esc(it.StudentId)}', 'resModalCurrentRoom')"
+                  class="text-left group hover:bg-blue-50 px-1.5 py-0.5 -mx-1.5 rounded transition" title="Bấm để sửa Phòng KTX hiện tại">
+                  <div class="font-mono font-bold text-slate-800 group-hover:text-blue-700">${esc(it.CurrentRoom || '-')}</div>
+                  ${sameAsKtx
+                    ? `<span class="inline-block mt-0.5 text-[10px] font-bold text-emerald-700">✓ Khớp KTX</span>`
+                    : `<span class="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 text-[10px] font-bold">Lệch KTX (${esc(it.CurrentRoom || '-')})</span>`}
+                </button>
+              </td>
+              <td class="px-2.5 py-2.5 whitespace-nowrap">
+                ${isApproved
+                  ? `<span class="inline-block px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">Đã duyệt</span>`
+                  : `<span class="inline-block px-2 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-blue-800 border border-blue-300">Chờ duyệt</span>`}
+                ${tsShort ? `<div class="text-[10px] text-slate-400 mt-0.5">${esc(tsShort)}</div>` : ''}
+              </td>
+              <td class="px-2.5 py-2.5 text-xs whitespace-nowrap">${renderExpiryBadgeHtml(it.HasTempRes || 'DA_CO', it.DetectedExpiry)}</td>
+              <td class="px-2.5 py-2.5 min-w-[250px] w-[30%]">
+                <button type="button" onclick="openResProofModal('${esc(it.StudentId)}', 'resModalPermanentAddress')"
+                  class="text-left group hover:bg-blue-50/80 px-1.5 py-1 -mx-1.5 rounded-lg transition w-full" title="Bấm để sửa Địa chỉ thường trú">
+                  ${it.PermanentAddress
+                    ? `<div class="text-slate-900 group-hover:text-blue-800 text-[12.5px] font-medium leading-snug whitespace-normal break-words">${esc(it.PermanentAddress)}</div>`
+                    : `<span class="text-amber-700 text-xs italic underline decoration-dotted">Chưa rõ • Bấm nhập ĐC</span>`}
+                </button>
+              </td>
+              <td class="px-2.5 py-2.5 text-right whitespace-nowrap">
+                <div class="inline-flex items-center justify-end gap-1">
+                  ${!isApproved ? `<button type="button" onclick="approveOneResidenceReportUI('${esc(it.StudentId)}')" class="px-2 py-1 text-[11px] bg-emerald-600 hover:bg-emerald-700 text-white rounded-md font-bold shadow-sm">Duyệt</button>` : ''}
+                  <button type="button" onclick="openResProofModal('${esc(it.StudentId)}')"
+                    class="px-2 py-1 text-[11px] ${it.HasImage ? 'bg-blue-600 hover:bg-blue-700 text-white' : 'bg-slate-100 hover:bg-slate-200 text-slate-700'} rounded-md font-bold">
+                    ${it.HasImage ? 'Ảnh/Sửa' : 'Sửa'}
+                  </button>
+                  <button type="button" onclick="openResetResidenceModal('${esc(it.StudentId)}')"
+                    class="px-2 py-1 text-[11px] bg-amber-100 hover:bg-amber-200 text-amber-900 rounded-md font-bold" title="Gỡ bản khai để sinh viên làm lại">
+                    Gỡ
+                  </button>
+                </div>
+              </td>
+            </tr>
+          `);
+        });
+      });
+
+      tbody.innerHTML = htmlParts.join('');
+    }
+
+    async function approveTempRoomGroupUI(roomCode) {
+      const normCode = normalizeTempRoomCode(roomCode);
+      const pendingInRoom = getAllStudentsWithUpdatedTempRoom().filter(
+        it => normalizeTempRoomCode(it.DetectedRoom) === normCode && it.ApprovalStatus !== 'DA_DUYET'
+      );
+      if (pendingInRoom.length === 0) {
+        toast(`Tất cả hồ sơ trong Phòng tạm trú ${normCode} đã được duyệt.`, 'info');
+        return;
+      }
+      const ok = await uiConfirm(
+        `Xác nhận PHÊ DUYỆT toàn bộ ${pendingInRoom.length} hồ sơ đang chờ duyệt thuộc Phòng tạm trú ${normCode}?
+
+Hệ thống sẽ đồng bộ sang Data Sinh viên và gửi Email xác nhận phê duyệt cho sinh viên.`,
+        `Duyệt Phòng tạm trú ${normCode}`,
+        `Duyệt ${pendingInRoom.length} hồ sơ`
+      );
+      if (!ok) return;
+      try {
+        showLoading(`Hệ thống đang phê duyệt ${pendingInRoom.length} hồ sơ Phòng tạm trú ${normCode}...`);
+        const res = await runGAS('apiAdminApproveResidenceReports', STATE.token, {
+          studentIds: pendingInRoom.map(x => x.StudentId)
+        });
+        applyApprovedResidenceItemsToRam(res.updatedItems || [], res.approvedAt);
+        if (typeof res.remainingQuota === 'number') {
+          STATE.remainingMailQuota = res.remainingQuota;
+          updateAdminResidenceHeaderBadges();
+        }
+        renderAdminResidenceStats();
+        renderAdminResidenceTable();
+        toast(res.message || `Đã phê duyệt xong Phòng tạm trú ${normCode}!`);
+      } catch (err) {
+        toast(err.message, 'error');
+      } finally {
+        hideLoading();
+      }
+    }
+
+    function exportTempRoomGroupedExcel() {
+      const { filteredGroups, activeRoom } = getFilteredTempRoomGroups();
+      if (filteredGroups.length === 0) {
+        toast('Không có dữ liệu Phòng tạm trú nào khớp bộ lọc để xuất Excel.', 'warn');
+        return;
+      }
+      const rows = [];
+      let globalIdx = 0;
+      filteredGroups.forEach(g => {
+        g.students.forEach((it, idxInRoom) => {
+          globalIdx++;
+          rows.push({
+            'STT': globalIdx,
+            'Phòng tạm trú': g.roomCode,
+            'Dãy': g.block ? ('Dãy ' + g.block) : '',
+            'Số SV cùng phòng TT': g.students.length,
+            'Thứ tự SV trong phòng': idxInRoom + 1,
+            'MSSV': it.Mssv || '',
+            'Họ và tên': it.FullName || '',
+            'Ngày sinh': it.Dob || '',
+            'Số định danh (CCCD)': it.Cccd || '',
+            'Phòng KTX hiện tại': it.CurrentRoom || '',
+            'Đối chiếu phòng KTX': it.RoomMismatch ? ('Lệch phòng (KTX: ' + (it.CurrentRoom || '-') + ')') : 'Khớp phòng KTX',
+            'Ngày hết hạn tạm trú': it.DetectedExpiry || '',
+            'Trạng thái Admin duyệt': it.ApprovalStatus === 'DA_DUYET' ? 'Đã duyệt' : 'Chờ Admin duyệt',
+            'Địa chỉ thường trú': cleanPermanentAddressResult_(it.PermanentAddress || ''),
+            'Email': it.Email || '',
+            'Số điện thoại': it.Phone || '',
+            'Thời gian cập nhật': it.UpdatedAt || ''
+          });
+        });
+      });
+
+      const ws = XLSX.utils.json_to_sheet(rows);
+      ws['!cols'] = [
+        { wch: 6 }, { wch: 15 }, { wch: 10 }, { wch: 18 }, { wch: 18 },
+        { wch: 15 }, { wch: 25 }, { wch: 12 }, { wch: 16 }, { wch: 16 },
+        { wch: 22 }, { wch: 18 }, { wch: 18 }, { wch: 44 }, { wch: 28 },
+        { wch: 14 }, { wch: 18 }
+      ];
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'PhongTamTru');
+      const dStr = new Date().toISOString().slice(0, 10);
+      const suffix = activeRoom && activeRoom !== 'ALL' ? `_Phong_${activeRoom}` : '';
+      XLSX.writeFile(wb, `DanhSach_TheoPhongTamTru_KTX_HCMUE${suffix}_${dStr}.xlsx`);
+      toast(`Đã xuất Excel danh sách xếp theo Phòng tạm trú (${filteredGroups.length} phòng • ${rows.length} sinh viên)!`);
     }
 
     function exportResidenceStatusExcel() {
