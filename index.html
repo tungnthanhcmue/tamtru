@@ -200,34 +200,7 @@
           </p>
         </form>
 
-        <!-- Bước 1B (Chỉ hiện 1 lần duy nhất nếu tài khoản quản trị cũ chưa gắn địa chỉ Email nhận OTP) -->
-        <form id="staffEmailSetupForm" class="hidden space-y-4">
-          <div class="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 text-xs text-amber-950 space-y-1">
-            <div class="font-extrabold flex items-center gap-1.5 text-amber-900">
-              <i data-lucide="shield-alert" class="w-4 h-4 text-amber-600 shrink-0"></i>
-              <span>Bổ sung Email bảo mật cho Quản trị viên</span>
-            </div>
-            <p id="staffSetupAccountHint" class="text-amber-800 leading-relaxed">
-              Nhằm bảo mật thông tin sinh viên, vui lòng đăng ký địa chỉ Email của bạn để nhận mã OTP xác thực mỗi lần đăng nhập.
-            </p>
-          </div>
-          <div>
-            <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Địa chỉ Email nhận mã OTP của bạn *</label>
-            <input id="staffSetupEmailInput" type="email" required placeholder="Nhập địa chỉ Email quản trị viên..."
-              class="w-full px-3.5 py-3 bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-600 outline-none text-sm font-medium" />
-          </div>
-          <div id="staffSetupEmailError" class="hidden text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl p-3 font-medium"></div>
-          <button type="submit"
-            class="w-full py-3 bg-blue-700 hover:bg-blue-800 text-white font-bold rounded-xl transition shadow-md flex items-center justify-center gap-2 text-sm">
-            <i data-lucide="mail-check" class="w-4 h-4"></i>
-            <span>Gửi mã OTP xác nhận Email này</span>
-          </button>
-          <button type="button" onclick="backToStaffPasswordStep()" class="w-full text-center text-xs text-slate-500 hover:text-slate-800 font-semibold pt-1">
-            &larr; Quay lại nhập tài khoản khác
-          </button>
-        </form>
-
-        <!-- Bước 2: Nhập mã OTP 6 chữ số gửi tới Email Quản trị & tích xác nhận trình duyệt 30 ngày -->
+        <!-- Bước 2: Nhập mã OTP 6 chữ số gửi thẳng tới Email Quản trị đã cấu hình sẵn & tích xác nhận trình duyệt 30 ngày -->
         <form id="staffOtpVerifyForm" class="hidden space-y-4">
           <div class="bg-slate-900 text-white rounded-2xl p-3.5 flex items-start gap-3">
             <div class="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 mt-0.5">
@@ -1499,7 +1472,7 @@
             <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-3.5 flex items-start gap-3 text-xs text-emerald-900">
               <i data-lucide="shield-check" class="w-5 h-5 text-emerald-600 shrink-0 mt-0.5"></i>
               <div>
-                <b>Chính sách Xác thực Không mật khẩu cho Sinh viên:</b> Sinh viên đăng nhập 100% qua <b>Mã OTP gửi tới Email</b> trong bảng Data SV (không lưu mật khẩu CCCD trong bảng Tài khoản). Bảng dưới đây chỉ quản lý tài khoản nội bộ của <b>Admin</b> và <b>Chuyên viên</b>.
+                <b>Bảo mật OTP Quản trị &amp; Đồng bộ tự động sheet Users (10 cột):</b> Đăng nhập Quản trị / Chuyên viên bắt buộc gửi thẳng OTP tới đúng địa chỉ <b>Email (Cột I)</b> đã cấu hình sẵn trong sheet <code>Users</code> (từ chối đăng nhập ngay nếu chưa điền Email). Hệ thống tự động đối chiếu số CCCD ở <b>Cột A sheet Users</b> khớp với <b>Cột F sheet Students</b> để đồng bộ ngay <b>Cột A sheet Students</b> vào <b>StudentId (Cột E)</b> và <b>MSSV (Cột J)</b> của sheet <code>Users</code>.
               </div>
             </div>
 
@@ -1509,22 +1482,32 @@
                   <option value="ALL">Tất cả vai trò</option>
                   <option value="ADMIN">Quản trị viên (ADMIN)</option>
                   <option value="STAFF">Chuyên viên (STAFF)</option>
+                  <option value="STUDENT">Tài khoản Sinh viên (Xem StudentId &amp; MSSV đã đồng bộ)</option>
+                  <option value="ALL_ROWS">Toàn bộ dòng sheet Users (Nội bộ + Sinh viên)</option>
                 </select>
-                <input id="filterUserSearch" oninput="renderUsersTable()" type="text" placeholder="Tìm tài khoản, họ tên..."
-                  class="px-3.5 py-2 border border-slate-300 rounded-xl text-sm w-60" />
+                <input id="filterUserSearch" oninput="renderUsersTable()" type="text" placeholder="Tìm tài khoản/CCCD, MSSV, họ tên..."
+                  class="px-3.5 py-2 border border-slate-300 rounded-xl text-sm w-64" />
               </div>
-              <button type="button" onclick="openUserModal()" class="px-4 py-2 bg-blue-700 hover:bg-blue-800 text-white rounded-xl text-xs sm:text-sm font-bold shadow-sm">
-                + Tạo tài khoản nội bộ
-              </button>
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" onclick="syncUsersMssvStudentIdUI()" class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs sm:text-sm font-bold shadow-sm flex items-center gap-1.5">
+                  <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                  <span>Đồng bộ ngay MSSV &amp; StudentId</span>
+                </button>
+                <button type="button" onclick="openUserModal()" class="px-4 py-2 bg-blue-700 hover:bg-blue-800 text-white rounded-xl text-xs sm:text-sm font-bold shadow-sm">
+                  + Tạo tài khoản nội bộ
+                </button>
+              </div>
             </div>
 
             <div class="overflow-x-auto rounded-xl border border-slate-200/80">
               <table class="w-full text-sm text-left border-collapse">
                 <thead>
                   <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase text-slate-600">
-                    <th class="p-3">Tên đăng nhập</th>
+                    <th class="p-3">Tên ĐN / CCCD (Cột A)</th>
                     <th class="p-3">Họ và tên</th>
-                    <th class="p-3">Email nhận mã OTP</th>
+                    <th class="p-3">StudentId (Cột E)</th>
+                    <th class="p-3">MSSV (Cột J)</th>
+                    <th class="p-3">Email nhận mã OTP (Cột I)</th>
                     <th class="p-3">Vai trò</th>
                     <th class="p-3">Trạng thái</th>
                     <th class="p-3">Đăng nhập gần nhất</th>

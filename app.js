@@ -278,8 +278,12 @@
       staffOtpCode: '682419',
       activeStaffUser: 'admin',
       users: [
-        { Username: 'admin', FullName: 'Quản trị viên KTX Trường ĐH Sư phạm TP.HCM', Email: 'quantri.ktx@hcmue.edu.vn', Role: 'ADMIN', Status: 'ACTIVE', LastLogin: '11/12/2026 08:45:00' },
-        { Username: 'chuyenvien', FullName: 'Chuyên viên Quản lý Hồ sơ KTX', Email: 'chuyenvien.ktx@hcmue.edu.vn', Role: 'STAFF', Status: 'ACTIVE', LastLogin: '10/12/2026 16:20:00' }
+        { Username: 'admin', FullName: 'Quản trị viên KTX Trường ĐH Sư phạm TP.HCM', Email: 'quantri.ktx@hcmue.edu.vn', Role: 'ADMIN', StudentId: '', MSSV: '', Status: 'ACTIVE', LastLogin: '11/12/2026 08:45:00' },
+        { Username: 'chuyenvien', FullName: 'Chuyên viên Quản lý Hồ sơ KTX', Email: 'chuyenvien.ktx@hcmue.edu.vn', Role: 'STAFF', StudentId: '', MSSV: '', Status: 'ACTIVE', LastLogin: '10/12/2026 16:20:00' },
+        { Username: '054306000870', FullName: 'Nguyễn Hồ Thảo Chi', Email: 'sinhvien01@gmail.com', Role: 'STUDENT', StudentId: 'SV_01', MSSV: 'SV_01', Status: 'OTP_ONLY', LastLogin: '-' },
+        { Username: '058305000606', FullName: 'Đàng Nữ Hoàng Phương', Email: 'sinhvien02@gmail.com', Role: 'STUDENT', StudentId: 'SV_02', MSSV: 'SV_02', Status: 'OTP_ONLY', LastLogin: '-' },
+        { Username: '079206003421', FullName: 'Lê Quốc Bảo', Email: 'sinhvien03@gmail.com', Role: 'STUDENT', StudentId: 'SV_03', MSSV: 'SV_03', Status: 'OTP_ONLY', LastLogin: '-' },
+        { Username: '079204005112', FullName: 'Trần Minh Khôi', Email: 'sinhvien04@gmail.com', Role: 'STUDENT', StudentId: 'SV_04', MSSV: 'SV_04', Status: 'OTP_ONLY', LastLogin: '-' }
       ],
       logs: [
         { Timestamp: '11/12/2026 08:45:12', Username: 'admin', Role: 'ADMIN', Action: 'HARDEN_SPREADSHEET_100', Target: 'ALL_SHEETS', Detail: 'Khóa bảo vệ 9/9 sheet, ẩn 3 sheet hệ thống, bật 100% OTP Email' },
@@ -386,16 +390,10 @@
                   const user = { username: hit.Username, fullName: hit.FullName, email: hit.Email, role: hit.Role, studentId: '', trusted30d: true };
                   return resolve({ ok: true, token: 'SES.DEMO_ADMIN.HMAC', user, config: { ...DEMO_DB.config } });
                 }
-                if (!hit.Email) {
+                if (!hit.Email || !hit.Email.includes('@')) {
                   return resolve({
-                    ok: true,
-                    requireStaffEmailSetup: true,
-                    setupTicket: 'DEMO_SETUP_' + hit.Username,
-                    username: hit.Username,
-                    fullName: hit.FullName,
-                    role: hit.Role,
-                    suggestedEmail: 'quantri.ktx@hcmue.edu.vn',
-                    message: 'Vui lòng bổ sung Email bảo mật để nhận mã OTP đăng nhập.'
+                    ok: false,
+                    message: 'Không thể gửi mã OTP: Tài khoản "' + hit.Username + '" chưa được điền sẵn địa chỉ Email hợp lệ tại cột Email (Cột I) trong sheet Users. Hệ thống từ chối đăng nhập để bảo mật.'
                   });
                 }
                 DEMO_DB.activeStaffUser = hit.Username;
@@ -412,22 +410,6 @@
                 });
               }
               return resolve({ ok: false, message: 'Trong chế độ xem trước, dùng tài khoản "admin" (mật khẩu bất kỳ) hoặc bấm nút "Vào nhanh Admin".' });
-            }
-            if (fnName === 'apiRequestStaffEmailSetupOtp') {
-              const em = String(args[1] || '').trim();
-              const hit = DEMO_DB.users.find(x => x.Username === DEMO_DB.activeStaffUser) || DEMO_DB.users[0];
-              hit.Email = em;
-              DEMO_DB.staffOtpCode = String(Math.floor(100000 + Math.random() * 900000));
-              toast('Mã OTP xác nhận Email Quản trị ' + em + ' là: ' + DEMO_DB.staffOtpCode, 'success');
-              return resolve({
-                ok: true,
-                requireStaffOtp: true,
-                challengeId: 'DEMO_STAFF_OTP',
-                maskedEmail: demoMaskEmail(em),
-                staffHint: hit.FullName + ' (' + hit.Role + ')',
-                expiresIn: 300,
-                cooldownSeconds: 60
-              });
             }
             if (fnName === 'apiResendStaffLoginOtp') {
               const hit = DEMO_DB.users.find(x => x.Username === DEMO_DB.activeStaffUser) || DEMO_DB.users[0];
@@ -891,6 +873,31 @@
               return resolve({ ok: true, message: 'Đã gửi Email thông báo mời sinh viên xác thực OTP & ký hồ sơ!' });
             }
             if (fnName === 'apiGetHeadChanges') return resolve({ ok: true, items: [...DEMO_DB.headChanges] });
+            if (fnName === 'apiSyncUsersMssvAndStudentId' || fnName === 'apiSyncAllStudentAccounts') {
+              const cccdToColA = {};
+              DEMO_DB.students.forEach(s => {
+                const c = String(s.Cccd || '').replace(/[^0-9]/g, '');
+                if (c && s.StudentId) cccdToColA[c] = String(s.StudentId);
+              });
+              let matched = 0, updated = 0;
+              DEMO_DB.users.forEach(u => {
+                const uc = String(u.Username || '').replace(/[^0-9]/g, '');
+                if (uc.length >= 9 && cccdToColA[uc]) {
+                  matched++;
+                  const val = cccdToColA[uc];
+                  if (u.StudentId !== val || u.MSSV !== val) updated++;
+                  u.StudentId = val;
+                  u.MSSV = val;
+                }
+              });
+              return resolve({
+                ok: true,
+                matched,
+                updated,
+                totalUsers: DEMO_DB.users.length,
+                message: `Đã đồng bộ ngay lập tức sheet Users: Khớp số CCCD ${matched} dòng, cập nhật ${updated} dòng tại cột StudentId (Cột E) và cột MSSV (Cột J) từ Cột A sheet Students.`
+              });
+            }
             if (fnName === 'apiGetUsers') return resolve({ ok: true, users: [...DEMO_DB.users] });
             if (fnName === 'apiSaveUser') {
               const u = args[1] || {};
@@ -1414,19 +1421,15 @@
     function backToStaffPasswordStep() {
       stopStaffOtpTimers();
       STATE.staffOtpChallengeId = '';
-      STATE.staffSetupTicket = '';
-      document.getElementById('staffEmailSetupForm')?.classList.add('hidden');
       document.getElementById('staffOtpVerifyForm')?.classList.add('hidden');
       document.getElementById('loginForm')?.classList.remove('hidden');
       document.getElementById('loginError')?.classList.add('hidden');
       document.getElementById('staffOtpVerifyError')?.classList.add('hidden');
-      document.getElementById('staffSetupEmailError')?.classList.add('hidden');
     }
 
     function showStaffOtpStepUI(res) {
       STATE.staffOtpChallengeId = res.challengeId;
       document.getElementById('loginForm')?.classList.add('hidden');
-      document.getElementById('staffEmailSetupForm')?.classList.add('hidden');
       document.getElementById('staffOtpVerifyForm')?.classList.remove('hidden');
       document.getElementById('staffOtpVerifyError')?.classList.add('hidden');
       document.getElementById('staffOtpAccountHint').textContent = res.staffHint || 'Xác thực OTP Quản trị viên';
@@ -1517,21 +1520,7 @@
           return;
         }
 
-        // Trường hợp tài khoản quản trị lần đầu chưa có Email -> Mở bước đăng ký Email nhận OTP
-        if (res.requireStaffEmailSetup) {
-          STATE.staffSetupTicket = res.setupTicket;
-          document.getElementById('loginForm').classList.add('hidden');
-          document.getElementById('staffEmailSetupForm').classList.remove('hidden');
-          document.getElementById('staffSetupEmailError').classList.add('hidden');
-          document.getElementById('staffSetupAccountHint').textContent =
-            `Tài khoản "${res.username}" (${res.fullName}) chưa gắn Email. Vui lòng nhập Email của bạn để nhận mã OTP bảo mật mỗi lần đăng nhập.`;
-          document.getElementById('staffSetupEmailInput').value = res.suggestedEmail || '';
-          refreshIcons();
-          setTimeout(() => document.getElementById('staffSetupEmailInput')?.focus(), 70);
-          return;
-        }
-
-        // Trường hợp chuẩn: Đã gửi mã OTP 6 chữ số tới Email Quản trị / Chuyên viên
+        // Bắt buộc gửi thẳng mã OTP 6 chữ số tới đúng Email Quản trị / Chuyên viên đã cấu hình sẵn trong sheet Users
         if (res.requireStaffOtp && res.challengeId) {
           toast(res.message || 'Đã gửi mã OTP 6 số tới Email quản trị của bạn!');
           showStaffOtpStepUI(res);
@@ -1547,31 +1536,6 @@
           applyBrandingFromConfig(STATE.config);
           enterApp();
         }
-      } catch (err) {
-        errBox.textContent = err.message;
-        errBox.classList.remove('hidden');
-      } finally {
-        hideLoading();
-      }
-    });
-
-    // Submit Bước 1B: Gửi OTP xác nhận Email Quản trị lần đầu
-    document.getElementById('staffEmailSetupForm').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const errBox = document.getElementById('staffSetupEmailError');
-      errBox.classList.add('hidden');
-      const email = document.getElementById('staffSetupEmailInput').value.trim();
-      try {
-        showLoading('Hệ thống đang gửi mã OTP xác nhận Email Quản trị...');
-        const res = await runGAS('apiRequestStaffEmailSetupOtp', STATE.staffSetupTicket, email);
-        if (!res || !res.ok) {
-          errBox.textContent = (res && res.message) || 'Không thể gửi mã OTP.';
-          errBox.classList.remove('hidden');
-          if (res && res.expiredSetup) setTimeout(backToStaffPasswordStep, 1800);
-          return;
-        }
-        toast(res.message || 'Đã gửi mã OTP tới Email của bạn!');
-        showStaffOtpStepUI(res);
       } catch (err) {
         errBox.textContent = err.message;
         errBox.classList.remove('hidden');
@@ -4059,36 +4023,83 @@
       } catch (err) { toast(err.message, 'error'); }
     }
 
+    async function syncUsersMssvStudentIdUI() {
+      try {
+        showLoading('Hệ thống đang đối chiếu CCCD (Cột A Users = Cột F Students) để đồng bộ StudentId (Cột E) & MSSV (Cột J)...');
+        const res = await runGAS('apiSyncAllStudentAccounts', STATE.token);
+        if (!res || !res.ok) {
+          toast((res && res.message) || 'Đồng bộ chưa thành công.', 'error');
+          return;
+        }
+        toast(res.message || 'Đã đồng bộ xong cột StudentId (Cột E) & MSSV (Cột J) trong sheet Users!');
+        await loadUsers(true);
+      } catch (err) {
+        toast(err.message, 'error');
+      } finally {
+        hideLoading();
+      }
+    }
+
     function renderUsersTable() {
       const role = document.getElementById('filterUserRole').value;
       const q = document.getElementById('filterUserSearch').value.trim().toLowerCase();
-      const list = STATE.users
-        .filter(u => u.Role !== 'STUDENT')
-        .filter(u => (role === 'ALL' || u.Role === role) && (!q || u.Username.toLowerCase().includes(q) || u.FullName.toLowerCase().includes(q) || (u.Email || '').toLowerCase().includes(q)));
+      const filtered = (STATE.users || []).filter(u => {
+        const uRole = String(u.Role || '').toUpperCase();
+        if (role === 'ALL') {
+          if (uRole === 'STUDENT') return false;
+        } else if (role === 'STUDENT') {
+          if (uRole !== 'STUDENT') return false;
+        } else if (role === 'ADMIN' || role === 'STAFF') {
+          if (uRole !== role) return false;
+        }
+        if (!q) return true;
+        return (
+          String(u.Username || '').toLowerCase().includes(q) ||
+          String(u.FullName || '').toLowerCase().includes(q) ||
+          String(u.StudentId || '').toLowerCase().includes(q) ||
+          String(u.MSSV || '').toLowerCase().includes(q) ||
+          String(u.Email || '').toLowerCase().includes(q)
+        );
+      });
       const tbody = document.getElementById('usersTableBody');
-      if (list.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="7" class="p-8 text-center text-slate-400">Chưa có tài khoản nội bộ nào khớp bộ lọc.</td></tr>`;
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="9" class="p-8 text-center text-slate-400">Chưa có tài khoản nào khớp bộ lọc.</td></tr>`;
         return;
       }
-      tbody.innerHTML = list.map(u => `
+      const list = filtered.slice(0, 250);
+      const overflowNote = filtered.length > 250
+        ? `<tr><td colspan="9" class="p-2.5 text-center text-xs text-slate-500 bg-slate-50">Đang hiển thị 250 / ${filtered.length} dòng (dùng ô tìm kiếm để lọc nhanh theo CCCD / MSSV).</td></tr>`
+        : '';
+      tbody.innerHTML = list.map(u => {
+        const isStu = String(u.Role || '').toUpperCase() === 'STUDENT';
+        const roleBadge = u.Role === 'ADMIN'
+          ? 'bg-purple-100 text-purple-800'
+          : (isStu ? 'bg-slate-100 text-slate-700' : 'bg-blue-100 text-blue-800');
+        return `
         <tr class="hover:bg-slate-50/80">
           <td class="p-3 font-mono font-bold text-slate-900">${esc(u.Username)}</td>
           <td class="p-3 font-semibold">${esc(u.FullName)}</td>
+          <td class="p-3 font-mono text-xs font-bold text-indigo-800">${u.StudentId ? esc(u.StudentId) : '<span class="text-slate-300">-</span>'}</td>
+          <td class="p-3 font-mono text-xs font-bold text-emerald-800">${u.MSSV ? esc(u.MSSV) : '<span class="text-slate-300">-</span>'}</td>
           <td class="p-3 text-xs">
             ${u.Email
               ? `<span class="font-mono font-semibold text-blue-800">${esc(u.Email)}</span>`
-              : `<button type="button" onclick="openEditUserModal('${esc(u.Username)}')" class="px-2 py-0.5 rounded bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-[11px]">+ Bổ sung Email OTP</button>`}
+              : (isStu
+                  ? `<span class="text-slate-400">OTP theo Data SV</span>`
+                  : `<button type="button" onclick="openEditUserModal('${esc(u.Username)}')" class="px-2 py-0.5 rounded bg-rose-100 hover:bg-rose-200 text-rose-900 font-bold text-[11px]">Chưa có Email (Chặn ĐN)</button>`)}
           </td>
-          <td class="p-3"><span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${u.Role === 'ADMIN' ? 'bg-purple-100 text-purple-800' : 'bg-blue-100 text-blue-800'}">${u.Role}</span></td>
-          <td class="p-3"><span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${u.Status === 'ACTIVE' ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">${u.Status}</span></td>
+          <td class="p-3"><span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${roleBadge}">${esc(u.Role)}</span></td>
+          <td class="p-3"><span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${u.Status === 'ACTIVE' ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-700'}">${esc(u.Status)}</span></td>
           <td class="p-3 text-xs text-slate-500">${esc(u.LastLogin || '-')}</td>
           <td class="p-3 text-right space-x-1 whitespace-nowrap">
-            <button type="button" onclick="openEditUserModal('${esc(u.Username)}')" class="px-2.5 py-1 text-xs bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 rounded-lg font-bold">Sửa / Email</button>
-            <button type="button" onclick="resetUserPwd('${esc(u.Username)}')" class="px-2.5 py-1 text-xs bg-amber-100 hover:bg-amber-200 text-amber-900 rounded-lg font-bold">Đặt lại MK</button>
-            <button type="button" onclick="toggleUserStatus('${esc(u.Username)}')" class="px-2.5 py-1 text-xs bg-slate-100 hover:bg-slate-200 rounded-lg font-bold">${u.Status === 'ACTIVE' ? 'Khóa' : 'Mở khóa'}</button>
+            ${isStu
+              ? `<span class="text-[11px] text-emerald-700 font-semibold">Đồng bộ theo CCCD</span>`
+              : `<button type="button" onclick="openEditUserModal('${esc(u.Username)}')" class="px-2.5 py-1 text-xs bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 rounded-lg font-bold">Sửa / Email</button>
+                 <button type="button" onclick="resetUserPwd('${esc(u.Username)}')" class="px-2.5 py-1 text-xs bg-amber-100 hover:bg-amber-200 text-amber-900 rounded-lg font-bold">Đặt lại MK</button>
+                 <button type="button" onclick="toggleUserStatus('${esc(u.Username)}')" class="px-2.5 py-1 text-xs bg-slate-100 hover:bg-slate-200 rounded-lg font-bold">${u.Status === 'ACTIVE' ? 'Khóa' : 'Mở khóa'}</button>`}
           </td>
-        </tr>
-      `).join('');
+        </tr>`;
+      }).join('') + overflowNote;
     }
 
     function openUserModal() {
