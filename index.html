@@ -7,7 +7,6 @@
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body class="text-slate-800 min-h-screen">
@@ -47,233 +46,235 @@
     </div>
   </div>
 
-  <!-- ==================== 1. MÀN HÌNH ĐĂNG NHẬP CĂN GIỮA TUYỆT ĐỐI (OTP MAIL SINH VIÊN + NỘI BỘ) ==================== -->
-  <div id="loginView" class="min-h-screen w-full login-hero-bg flex flex-col items-center justify-center p-4 sm:p-6">
-    <div class="w-full max-w-[500px] mx-auto bg-white rounded-3xl shadow-2xl border border-white/25 p-6 sm:p-9">
-      <!-- Header căn giữa hoàn toàn -->
-      <div class="text-center mb-6">
-        <div class="w-14 h-14 mx-auto mb-3.5 rounded-2xl bg-gradient-to-br from-blue-950 via-blue-800 to-blue-600 text-white flex items-center justify-center font-extrabold text-lg tracking-tight shadow-lg shadow-blue-900/25">
-          CT01
-        </div>
-        <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200/80 text-emerald-800 text-[11px] font-bold mb-2.5">
-          <i data-lucide="shield-check" class="w-3.5 h-3.5 text-emerald-600"></i>
-          <span>Bảo mật Trang tính 100% • Xác thực OTP Email</span>
-        </div>
-        <h1 id="loginTitleText" class="text-xl sm:text-[22px] font-extrabold text-slate-900 tracking-tight leading-snug">QUẢN LÝ HỒ SƠ ĐĂNG KÝ TẠM TRÚ</h1>
-        <p id="loginUnitText" class="text-xs sm:text-sm text-slate-500 mt-1 font-medium">Ký túc xá Trường Đại học Sư phạm Thành phố Hồ Chí Minh</p>
-        <p id="loginSubtitleText" class="text-xs text-blue-700 font-semibold mt-1">Mẫu CT01 mới (Thông tư 116/2026/TT-BCA)</p>
-      </div>
+  <!-- ==================== 1. MÀN HÌNH ĐĂNG NHẬP HIỆN ĐẠI (OTP MAIL SINH VIÊN + NỘI BỘ) ==================== -->
+  <div id="loginView" class="min-h-screen login-hero-bg flex items-center justify-center p-4 sm:p-6">
+    <div class="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 bg-white/95 rounded-3xl shadow-2xl overflow-hidden border border-white/20">
 
-      <!-- Bộ chuyển đổi chế độ đăng nhập -->
-      <div class="grid grid-cols-2 gap-1.5 p-1.5 bg-slate-100 rounded-2xl mb-6 border border-slate-200/70">
-        <button type="button" id="authModeStudentBtn" onclick="switchLoginAuthMode('STUDENT_OTP')"
-          class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition bg-white text-blue-900 shadow-sm">
-          <i data-lucide="mail-check" class="w-4 h-4 text-blue-600"></i>
-          <span class="whitespace-nowrap">Sinh viên (OTP Mail)</span>
-        </button>
-        <button type="button" id="authModeStaffBtn" onclick="switchLoginAuthMode('STAFF_PWD')"
-          class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold transition text-slate-600 hover:text-slate-900">
-          <i data-lucide="shield" class="w-4 h-4"></i>
-          <span class="whitespace-nowrap">Quản trị / Chuyên viên</span>
-        </button>
-      </div>
+      <!-- Cột trái: Thương hiệu & Cam kết bảo mật 100% -->
+      <div class="hidden lg:flex lg:col-span-5 login-hero-bg text-white p-9 flex-col justify-between relative overflow-hidden">
+        <div class="space-y-6 relative z-10">
+          <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full glass-badge text-xs font-semibold text-emerald-300">
+            <i data-lucide="shield-check" class="w-4 h-4"></i>
+            <span>Bảo mật dữ liệu Trang tính 100%</span>
+          </div>
 
-      <!-- LUỒNG 1: SINH VIÊN ĐĂNG NHẬP BẰNG OTP EMAIL -->
-      <div id="studentOtpAuthPanel" class="space-y-4">
-        <!-- Bước 1: Nhập Email hoặc MSSV -->
-        <form id="otpRequestForm" class="space-y-4">
           <div>
-            <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-              Email sinh viên (hoặc MSSV đã đăng ký)
-            </label>
-            <div class="relative">
-              <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400 pointer-events-none">
-                <i data-lucide="at-sign" class="w-4 h-4"></i>
-              </span>
-              <input id="otpIdentifierInput" type="text" required autocomplete="email"
-                placeholder="Nhập Email hoặc MSSV đã đăng ký"
-                class="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-600 focus:border-blue-600 outline-none text-sm font-medium transition" />
+            <div class="flex items-center gap-3 mb-3">
+              <div class="w-12 h-12 rounded-2xl bg-white/15 border border-white/25 flex items-center justify-center font-extrabold text-lg tracking-tight shadow-lg">
+                CT01
+              </div>
+              <div>
+                <div class="text-xs uppercase tracking-wider text-blue-200 font-semibold">Cổng dịch vụ cư trú số</div>
+                <div class="text-sm font-bold text-white">KTX ĐH Sư phạm TP.HCM</div>
+              </div>
             </div>
-            <p class="text-[11.5px] text-slate-500 mt-1.5 leading-relaxed">
-              Hệ thống sẽ gửi mã OTP gồm 6 chữ số (hiệu lực 5 phút) tới địa chỉ Email trong hồ sơ Ký túc xá của bạn.
+            <h2 class="text-2xl font-extrabold leading-snug tracking-tight mt-4">
+              Quản lý Hồ sơ Đăng ký Tạm trú (Mẫu CT01 - 2026)
+            </h2>
+            <p class="text-xs text-blue-100/85 mt-2 leading-relaxed">
+              Áp dụng theo Thông tư số 116/2026/TT-BCA. Toàn bộ dữ liệu sinh viên được mã hóa phiên HMAC-SHA256 và cô lập truy cập tuyệt đối.
             </p>
           </div>
 
-          <div id="otpRequestError" class="hidden text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl p-3 font-medium"></div>
-
-          <button type="submit" id="btnSendOtp"
-            class="w-full py-3 bg-gradient-to-r from-blue-700 to-indigo-700 hover:from-blue-800 hover:to-indigo-800 text-white font-bold rounded-xl transition shadow-md shadow-blue-600/20 flex items-center justify-center gap-2 text-sm">
-            <i data-lucide="send" class="w-4 h-4"></i>
-            <span>Nhận mã xác thực OTP qua Email</span>
-          </button>
-        </form>
-
-        <!-- Bước 2: Nhập 6 số OTP -->
-        <form id="otpVerifyForm" class="hidden space-y-4">
-          <div class="bg-blue-50/90 border border-blue-200 rounded-2xl p-3.5 flex items-start gap-3">
-            <div class="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 mt-0.5">
-              <i data-lucide="mail-open" class="w-4 h-4"></i>
+          <div class="space-y-3.5 pt-2">
+            <div class="flex items-start gap-3 p-3 rounded-2xl bg-white/5 border border-white/10">
+              <div class="w-8 h-8 rounded-xl bg-blue-500/25 text-blue-200 flex items-center justify-center font-bold text-xs shrink-0">01</div>
+              <div>
+                <div class="text-xs font-bold text-white">Xác thực Sinh viên bằng OTP Email</div>
+                <div class="text-[11px] text-blue-200/80 mt-0.5">Loại bỏ mật khẩu mặc định CCCD, nhận mã 6 số dùng 1 lần trực tiếp qua hộp thư sinh viên.</div>
+              </div>
             </div>
-            <div class="min-w-0 flex-1">
-              <div class="text-xs font-bold text-blue-950" id="otpSentStudentHint">Đã gửi mã xác thực OTP</div>
-              <div class="text-xs text-slate-600 mt-0.5">Hộp thư nhận: <b id="otpSentMaskedEmail" class="text-blue-800 font-mono"></b></div>
-              <div class="text-[11px] text-slate-500 mt-0.5">Hiệu lực còn lại: <b id="otpCountdownText" class="text-amber-700 font-mono">05:00</b></div>
+            <div class="flex items-start gap-3 p-3 rounded-2xl bg-white/5 border border-white/10">
+              <div class="w-8 h-8 rounded-xl bg-emerald-500/25 text-emerald-200 flex items-center justify-center font-bold text-xs shrink-0">02</div>
+              <div>
+                <div class="text-xs font-bold text-white">Ký trực tiếp & Tách nền tự động</div>
+                <div class="text-[11px] text-blue-200/80 mt-0.5">Hỗ trợ ký cảm ứng hoặc tải ảnh chữ ký giấy, tự động khử nền trắng chuẩn biểu mẫu in A4.</div>
+              </div>
             </div>
-          </div>
-
-          <div>
-            <label class="block text-xs font-bold text-slate-700 text-center uppercase tracking-wider mb-2.5">
-              Nhập mã OTP 6 chữ số từ Email
-            </label>
-            <div class="flex items-center justify-center gap-2 sm:gap-2.5" id="otpInputsRow">
-              <input type="text" inputmode="numeric" maxlength="1" id="otpDigit0" data-otp-idx="0" class="otp-box" aria-label="Số OTP 1" />
-              <input type="text" inputmode="numeric" maxlength="1" id="otpDigit1" data-otp-idx="1" class="otp-box" aria-label="Số OTP 2" />
-              <input type="text" inputmode="numeric" maxlength="1" id="otpDigit2" data-otp-idx="2" class="otp-box" aria-label="Số OTP 3" />
-              <input type="text" inputmode="numeric" maxlength="1" id="otpDigit3" data-otp-idx="3" class="otp-box" aria-label="Số OTP 4" />
-              <input type="text" inputmode="numeric" maxlength="1" id="otpDigit4" data-otp-idx="4" class="otp-box" aria-label="Số OTP 5" />
-              <input type="text" inputmode="numeric" maxlength="1" id="otpDigit5" data-otp-idx="5" class="otp-box" aria-label="Số OTP 6" />
+            <div class="flex items-start gap-3 p-3 rounded-2xl bg-white/5 border border-white/10">
+              <div class="w-8 h-8 rounded-xl bg-amber-500/25 text-amber-200 flex items-center justify-center font-bold text-xs shrink-0">03</div>
+              <div>
+                <div class="text-xs font-bold text-white">Khóa bảo vệ Google Sheets 100%</div>
+                <div class="text-[11px] text-blue-200/80 mt-0.5">Không lộ ID trang tính, tự động khóa vùng dữ liệu, ẩn bảng hệ thống và chống chèn công thức độc hại.</div>
+              </div>
             </div>
-          </div>
-
-          <div id="otpVerifyError" class="hidden text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl p-3 font-medium text-center"></div>
-
-          <button type="submit"
-            class="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl transition shadow-md shadow-emerald-600/20 flex items-center justify-center gap-2 text-sm">
-            <i data-lucide="check-circle-2" class="w-4 h-4"></i>
-            <span>Xác thực OTP &amp; Vào Cổng Sinh viên</span>
-          </button>
-
-          <div class="flex items-center justify-between text-xs pt-1">
-            <button type="button" onclick="backToOtpStep1()" class="text-slate-500 hover:text-slate-800 font-semibold flex items-center gap-1">
-              <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
-              <span>Đổi Email / MSSV khác</span>
-            </button>
-            <button type="button" id="btnResendOtp" onclick="resendStudentOtp()" disabled
-              class="text-blue-700 disabled:text-slate-400 font-bold hover:underline">
-              Gửi lại mã (60s)
-            </button>
-          </div>
-        </form>
-
-        <p id="loginHintText" class="text-[11.5px] text-slate-400 text-center pt-2">
-          Sinh viên đăng nhập bảo mật bằng Mã xác thực OTP gửi qua Email sinh viên đã đăng ký.
-        </p>
-      </div>
-
-      <!-- LUỒNG 2: QUẢN TRỊ VIÊN & CHUYÊN VIÊN (BẮT BUỘC MẬT KHẨU + OTP EMAIL + LƯU PHIÊN 30 NGÀY TRÊN TRÌNH DUYỆT ĐÃ XÁC NHẬN) -->
-      <div id="staffAuthWrap" class="hidden space-y-4">
-        <!-- Bước 1: Xác thực Mật khẩu Quản trị / Chuyên viên -->
-        <form id="loginForm" class="space-y-4">
-          <div>
-            <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Tài khoản hoặc Email Quản trị / Chuyên viên</label>
-            <div class="relative">
-              <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400 pointer-events-none">
-                <i data-lucide="user-check" class="w-4 h-4"></i>
-              </span>
-              <input id="loginUsername" type="text" required autocomplete="username"
-                placeholder="Nhập tài khoản hoặc Email quản trị"
-                class="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-600 focus:border-blue-600 outline-none text-sm font-medium transition" />
-            </div>
-          </div>
-          <div>
-            <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Mật khẩu bảo mật</label>
-            <div class="relative">
-              <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400 pointer-events-none">
-                <i data-lucide="lock" class="w-4 h-4"></i>
-              </span>
-              <input id="loginPassword" type="password" required autocomplete="current-password"
-                placeholder="Nhập mật khẩu"
-                class="w-full pl-10 pr-11 py-3 bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-600 focus:border-blue-600 outline-none text-sm font-medium transition" />
-              <button type="button" onclick="toggleLoginPwdVisibility()" class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-700" title="Ẩn/Hiện mật khẩu">
-                <i data-lucide="eye" class="w-4 h-4"></i>
-              </button>
-            </div>
-          </div>
-          <div id="loginError" class="hidden text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl p-3 font-medium"></div>
-          <button type="submit"
-            class="w-full py-3 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl transition shadow-md flex items-center justify-center gap-2 text-sm">
-            <i data-lucide="log-in" class="w-4 h-4"></i>
-            <span>Đăng nhập Quản trị Hệ thống</span>
-          </button>
-          <p class="text-[11.5px] text-slate-400 text-center pt-1">
-            Bảo mật 2 lớp: Xác thực OTP qua Email quản trị và lưu phiên 30 ngày trên trình duyệt đã xác nhận.
-          </p>
-        </form>
-
-        <!-- Bước 2: Nhập mã OTP 6 chữ số gửi thẳng tới Email Quản trị đã cấu hình sẵn & tích xác nhận trình duyệt 30 ngày -->
-        <form id="staffOtpVerifyForm" class="hidden space-y-4">
-          <div class="bg-slate-900 text-white rounded-2xl p-3.5 flex items-start gap-3">
-            <div class="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 mt-0.5">
-              <i data-lucide="key-round" class="w-4 h-4"></i>
-            </div>
-            <div class="min-w-0 flex-1">
-              <div class="text-xs font-bold text-white" id="staffOtpAccountHint">Xác thực OTP Quản trị viên</div>
-              <div class="text-xs text-blue-200 mt-0.5">Email nhận mã: <b id="staffOtpMaskedEmail" class="text-emerald-300 font-mono"></b></div>
-              <div class="text-[11px] text-slate-300 mt-0.5">Hiệu lực còn lại: <b id="staffOtpCountdownText" class="text-amber-300 font-mono">05:00</b></div>
-            </div>
-          </div>
-
-          <div>
-            <label class="block text-xs font-bold text-slate-700 text-center uppercase tracking-wider mb-2.5">
-              Nhập mã OTP 6 chữ số từ Email Quản trị
-            </label>
-            <div class="flex items-center justify-center gap-2 sm:gap-2.5" id="staffOtpInputsRow">
-              <input type="text" inputmode="numeric" maxlength="1" id="staffOtpDigit0" class="otp-box" aria-label="Số OTP QT 1" />
-              <input type="text" inputmode="numeric" maxlength="1" id="staffOtpDigit1" class="otp-box" aria-label="Số OTP QT 2" />
-              <input type="text" inputmode="numeric" maxlength="1" id="staffOtpDigit2" class="otp-box" aria-label="Số OTP QT 3" />
-              <input type="text" inputmode="numeric" maxlength="1" id="staffOtpDigit3" class="otp-box" aria-label="Số OTP QT 4" />
-              <input type="text" inputmode="numeric" maxlength="1" id="staffOtpDigit4" class="otp-box" aria-label="Số OTP QT 5" />
-              <input type="text" inputmode="numeric" maxlength="1" id="staffOtpDigit5" class="otp-box" aria-label="Số OTP QT 6" />
-            </div>
-          </div>
-
-          <label class="flex items-start gap-2.5 text-xs text-slate-800 bg-emerald-50/90 border border-emerald-200 p-3 rounded-xl cursor-pointer font-semibold">
-            <input id="chkStaffRemember30d" type="checkbox" checked class="mt-0.5 accent-emerald-600 w-4 h-4 shrink-0" />
-            <span>Xác nhận trình duyệt này là tin cậy — <b>Lưu phiên đăng nhập 30 ngày</b> (không cần đăng nhập lại trên trình duyệt này trong 30 ngày)</span>
-          </label>
-
-          <div id="staffOtpVerifyError" class="hidden text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl p-3 font-medium text-center"></div>
-
-          <button type="submit"
-            class="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl transition shadow-md flex items-center justify-center gap-2 text-sm">
-            <i data-lucide="shield-check" class="w-4 h-4"></i>
-            <span>Xác nhận OTP &amp; Vào Quản trị</span>
-          </button>
-
-          <div class="flex items-center justify-between text-xs pt-1">
-            <button type="button" onclick="backToStaffPasswordStep()" class="text-slate-500 hover:text-slate-800 font-semibold flex items-center gap-1">
-              <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
-              <span>Quay lại</span>
-            </button>
-            <button type="button" id="btnResendStaffOtp" onclick="resendStaffLoginOtpUI()" disabled
-              class="text-blue-700 disabled:text-slate-400 font-bold hover:underline">
-              Gửi lại mã (60s)
-            </button>
-          </div>
-        </form>
-      </div>
-
-      <!-- Thanh công cụ Trải nghiệm nhanh trong chế độ Xem trước (tự động ẩn hoàn toàn trên Cloudflare / Apps Script) -->
-      <div id="previewQuickBar" class="hidden mt-5 pt-4 border-t border-dashed border-slate-200">
-        <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-200/80 rounded-2xl p-3">
-          <div class="text-[11px] text-slate-600">
-            <span class="font-bold text-blue-800">Xem trước:</span>
-            Trải nghiệm nhanh OTP hoặc Quản trị
-          </div>
-          <div class="flex items-center gap-1.5">
-            <button type="button" onclick="quickDemoFillStudent()" class="px-2.5 py-1.5 bg-blue-100 hover:bg-blue-200 text-blue-900 rounded-lg text-[11px] font-bold transition">
-              Thử OTP Sinh viên
-            </button>
-            <button type="button" onclick="quickDemoLoginAdmin()" class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-[11px] font-bold transition">
-              Vào nhanh Admin
-            </button>
           </div>
         </div>
-      </div>
-    </div>
 
-    <div class="mt-4 text-[11.5px] text-blue-200/80 text-center">
-      351A Lạc Long Quân, Phường Hòa Bình, TP.HCM • Phiên bảo mật HMAC-SHA256
+        <div class="pt-6 border-t border-white/10 text-[11px] text-blue-200/75 flex items-center justify-between relative z-10">
+          <span>351A Lạc Long Quân, P. Hòa Bình, TP.HCM</span>
+          <span class="font-semibold text-white">v2026.5 Secure</span>
+        </div>
+      </div>
+
+      <!-- Cột phải: Khung xác thực chuyển đổi Sinh viên (OTP Mail) / Quản trị -->
+      <div class="lg:col-span-7 p-6 sm:p-10 flex flex-col justify-center bg-white">
+        <div class="max-w-md mx-auto w-full">
+          <!-- Header hiển thị tốt cả trên Mobile -->
+          <div class="text-center lg:text-left mb-6">
+            <div class="inline-flex lg:hidden items-center gap-2 px-3 py-1 rounded-full bg-blue-50 text-blue-800 text-[11px] font-bold mb-3">
+              <i data-lucide="shield-check" class="w-3.5 h-3.5 text-emerald-600"></i>
+              <span>Bảo mật Trang tính 100% • OTP Email</span>
+            </div>
+            <h1 id="loginTitleText" class="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">QUẢN LÝ HỒ SƠ ĐĂNG KÝ TẠM TRÚ</h1>
+            <p id="loginUnitText" class="text-xs sm:text-sm text-slate-500 mt-1 font-medium">Ký túc xá Trường Đại học Sư phạm Thành phố Hồ Chí Minh</p>
+            <p id="loginSubtitleText" class="text-xs text-blue-700 font-semibold mt-1">Mẫu CT01 mới (Thông tư 116/2026/TT-BCA)</p>
+          </div>
+
+          <!-- Bộ chuyển đổi chế độ đăng nhập -->
+          <div class="grid grid-cols-2 gap-1.5 p-1.5 bg-slate-100 rounded-2xl mb-6 border border-slate-200/70">
+            <button type="button" id="authModeStudentBtn" onclick="switchLoginAuthMode('STUDENT_OTP')"
+              class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition bg-white text-blue-900 shadow-sm">
+              <i data-lucide="mail-check" class="w-4 h-4 text-blue-600"></i>
+              <span>Sinh viên (OTP Mail)</span>
+            </button>
+            <button type="button" id="authModeStaffBtn" onclick="switchLoginAuthMode('STAFF_PWD')"
+              class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold transition text-slate-600 hover:text-slate-900">
+              <i data-lucide="shield" class="w-4 h-4"></i>
+              <span>Quản trị / Chuyên viên</span>
+            </button>
+          </div>
+
+          <!-- LUỒNG 1: SINH VIÊN ĐĂNG NHẬP BẰNG OTP EMAIL -->
+          <div id="studentOtpAuthPanel" class="space-y-4">
+            <!-- Bước 1: Nhập Email hoặc MSSV -->
+            <form id="otpRequestForm" class="space-y-4">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                  Email sinh viên (hoặc MSSV đã đăng ký)
+                </label>
+                <div class="relative">
+                  <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400 pointer-events-none">
+                    <i data-lucide="at-sign" class="w-4 h-4"></i>
+                  </span>
+                  <input id="otpIdentifierInput" type="text" required autocomplete="email"
+                    placeholder="Nhập Email hoặc MSSV đã đăng ký"
+                    class="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-600 focus:border-blue-600 outline-none text-sm font-medium transition" />
+                </div>
+                <p class="text-[11px] text-slate-500 mt-1.5">
+                  Hệ thống sẽ gửi mã OTP gồm 6 chữ số (hiệu lực 5 phút) tới địa chỉ Email trong hồ sơ Ký túc xá của bạn.
+                </p>
+              </div>
+
+              <div id="otpRequestError" class="hidden text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl p-3 font-medium"></div>
+
+              <button type="submit" id="btnSendOtp"
+                class="w-full py-3 bg-gradient-to-r from-blue-700 to-indigo-700 hover:from-blue-800 hover:to-indigo-800 text-white font-bold rounded-xl transition shadow-md shadow-blue-600/20 flex items-center justify-center gap-2 text-sm">
+                <i data-lucide="send" class="w-4 h-4"></i>
+                <span>Nhận mã xác thực OTP qua Email</span>
+              </button>
+            </form>
+
+            <!-- Bước 2: Nhập 6 số OTP -->
+            <form id="otpVerifyForm" class="hidden space-y-4">
+              <div class="bg-blue-50/90 border border-blue-200 rounded-2xl p-3.5 flex items-start gap-3">
+                <div class="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 mt-0.5">
+                  <i data-lucide="mail-open" class="w-4 h-4"></i>
+                </div>
+                <div class="min-w-0 flex-1">
+                  <div class="text-xs font-bold text-blue-950" id="otpSentStudentHint">Đã gửi mã xác thực OTP</div>
+                  <div class="text-xs text-slate-600 mt-0.5">Hộp thư nhận: <b id="otpSentMaskedEmail" class="text-blue-800 font-mono"></b></div>
+                  <div class="text-[11px] text-slate-500 mt-0.5">Hiệu lực còn lại: <b id="otpCountdownText" class="text-amber-700 font-mono">05:00</b></div>
+                </div>
+              </div>
+
+              <div>
+                <label class="block text-xs font-bold text-slate-700 text-center uppercase tracking-wider mb-2.5">
+                  Nhập mã OTP 6 chữ số từ Email
+                </label>
+                <div class="flex items-center justify-center gap-2 sm:gap-2.5" id="otpInputsRow">
+                  <input type="text" inputmode="numeric" maxlength="1" id="otpDigit0" data-otp-idx="0" class="otp-box" aria-label="Số OTP 1" />
+                  <input type="text" inputmode="numeric" maxlength="1" id="otpDigit1" data-otp-idx="1" class="otp-box" aria-label="Số OTP 2" />
+                  <input type="text" inputmode="numeric" maxlength="1" id="otpDigit2" data-otp-idx="2" class="otp-box" aria-label="Số OTP 3" />
+                  <input type="text" inputmode="numeric" maxlength="1" id="otpDigit3" data-otp-idx="3" class="otp-box" aria-label="Số OTP 4" />
+                  <input type="text" inputmode="numeric" maxlength="1" id="otpDigit4" data-otp-idx="4" class="otp-box" aria-label="Số OTP 5" />
+                  <input type="text" inputmode="numeric" maxlength="1" id="otpDigit5" data-otp-idx="5" class="otp-box" aria-label="Số OTP 6" />
+                </div>
+              </div>
+
+              <div id="otpVerifyError" class="hidden text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl p-3 font-medium text-center"></div>
+
+              <button type="submit"
+                class="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl transition shadow-md shadow-emerald-600/20 flex items-center justify-center gap-2 text-sm">
+                <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+                <span>Xác thực OTP & Vào Cổng Sinh viên</span>
+              </button>
+
+              <div class="flex items-center justify-between text-xs pt-1">
+                <button type="button" onclick="backToOtpStep1()" class="text-slate-500 hover:text-slate-800 font-semibold flex items-center gap-1">
+                  <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
+                  <span>Đổi Email / MSSV khác</span>
+                </button>
+                <button type="button" id="btnResendOtp" onclick="resendStudentOtp()" disabled
+                  class="text-blue-700 disabled:text-slate-400 font-bold hover:underline">
+                  Gửi lại mã (60s)
+                </button>
+              </div>
+            </form>
+
+            <p id="loginHintText" class="text-[11.5px] text-slate-400 text-center pt-2">
+              Sinh viên đăng nhập bảo mật bằng Mã xác thực OTP gửi qua Email sinh viên đã đăng ký.
+            </p>
+          </div>
+
+          <!-- LUỒNG 2: QUẢN TRỊ VIÊN & CHUYÊN VIÊN -->
+          <form id="loginForm" class="hidden space-y-4">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Tài khoản nội bộ (Admin / Chuyên viên)</label>
+              <div class="relative">
+                <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400 pointer-events-none">
+                  <i data-lucide="user-check" class="w-4 h-4"></i>
+                </span>
+                <input id="loginUsername" type="text" required autocomplete="username"
+                  placeholder="Nhập tài khoản quản trị hoặc chuyên viên"
+                  class="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-600 focus:border-blue-600 outline-none text-sm font-medium transition" />
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Mật khẩu bảo mật</label>
+              <div class="relative">
+                <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400 pointer-events-none">
+                  <i data-lucide="lock" class="w-4 h-4"></i>
+                </span>
+                <input id="loginPassword" type="password" required autocomplete="current-password"
+                  placeholder="Nhập mật khẩu"
+                  class="w-full pl-10 pr-11 py-3 bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-600 focus:border-blue-600 outline-none text-sm font-medium transition" />
+                <button type="button" onclick="toggleLoginPwdVisibility()" class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-700" title="Ẩn/Hiện mật khẩu">
+                  <i data-lucide="eye" class="w-4 h-4"></i>
+                </button>
+              </div>
+            </div>
+            <div id="loginError" class="hidden text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl p-3 font-medium"></div>
+            <button type="submit"
+              class="w-full py-3 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl transition shadow-md flex items-center justify-center gap-2 text-sm">
+              <i data-lucide="log-in" class="w-4 h-4"></i>
+              <span>Đăng nhập Quản trị Hệ thống</span>
+            </button>
+            <p class="text-[11.5px] text-slate-400 text-center pt-1">
+              Phiên quản trị được ký số HMAC-SHA256 và tự động khóa tạm thời nếu nhập sai quá 5 lần.
+            </p>
+          </form>
+
+          <!-- Thanh công cụ Trải nghiệm nhanh trong chế độ Xem trước (tự động ẩn khi chạy thật trên Google Apps Script) -->
+          <div id="previewQuickBar" class="hidden mt-6 pt-4 border-t border-dashed border-slate-200">
+            <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-200/80 rounded-2xl p-3">
+              <div class="text-[11px] text-slate-600">
+                <span class="font-bold text-blue-800">Chế độ Xem trước Trực quan:</span>
+                Trải nghiệm nhanh luồng xác thực OTP hoặc không gian Quản trị
+              </div>
+              <div class="flex items-center gap-1.5">
+                <button type="button" onclick="quickDemoFillStudent()" class="px-2.5 py-1.5 bg-blue-100 hover:bg-blue-200 text-blue-900 rounded-lg text-[11px] font-bold transition">
+                  Thử OTP Sinh viên
+                </button>
+                <button type="button" onclick="quickDemoLoginAdmin()" class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-[11px] font-bold transition">
+                  Vào nhanh Admin
+                </button>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
     </div>
   </div>
 
@@ -425,143 +426,8 @@
             </div>
 
             <div class="lg:col-span-2 space-y-4">
-              <!-- Thanh chuyển mục Cổng Sinh viên: Hồ sơ CT01 <-> Tình hình tạm trú -->
-              <div class="card-elevated p-1.5 grid grid-cols-1 sm:grid-cols-2 gap-1.5 bg-slate-100/90">
-                <button type="button" id="stuSubBtnCT01" onclick="switchStudentSubView('CT01')"
-                  class="flex items-center justify-center gap-2 py-2.5 px-3.5 rounded-xl text-xs sm:text-sm font-bold transition bg-blue-700 text-white shadow-sm">
-                  <i data-lucide="file-signature" class="w-4 h-4"></i>
-                  <span>Hồ sơ đăng ký CT01</span>
-                </button>
-                <button type="button" id="stuSubBtnResidence" onclick="switchStudentSubView('RESIDENCE')"
-                  class="flex items-center justify-center gap-2 py-2.5 px-3.5 rounded-xl text-xs sm:text-sm font-bold transition bg-white text-slate-700 hover:text-blue-800 border border-slate-200/80">
-                  <i data-lucide="scan-search" class="w-4 h-4 text-emerald-600"></i>
-                  <span>Tình hình tạm trú</span>
-                  <span id="stuResNavBadge" class="px-2 py-0.5 rounded-full text-[10.5px] font-extrabold bg-amber-100 text-amber-800">Cập nhật</span>
-                </button>
-              </div>
-
-              <!-- Phân hệ 1: Danh sách đợt hồ sơ CT01 & Thỏa thuận thay chủ hộ -->
-              <div id="stuSubPanelCT01" class="space-y-4">
-                <div id="stuRegList" class="space-y-4"></div>
-                <div id="stuAgreementBox" class="space-y-3 pt-2"></div>
-              </div>
-
-              <!-- Phân hệ 2: Mục Tình hình tạm trú & AI tự động phân tích ảnh -->
-              <div id="stuSubPanelResidence" class="hidden space-y-4">
-                <!-- Kết quả cập nhật hiện tại -->
-                <div id="stuResCurrentSummary" class="card-elevated p-5"></div>
-
-                <!-- Form khai báo & tải ảnh AI phân tích -->
-                <div class="card-elevated p-5 sm:p-6 space-y-5">
-                  <div class="border-b border-slate-100 pb-3.5">
-                    <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-blue-50 text-blue-800 text-[11px] font-bold mb-1.5">
-                      <i data-lucide="sparkles" class="w-3.5 h-3.5 text-blue-600"></i>
-                      <span>Hệ thống tự động kiểm tra Phòng tạm trú, Ngày hết hạn &amp; Địa chỉ thường trú</span>
-                    </div>
-                    <h3 class="font-extrabold text-base text-slate-900">Cập nhật Tình hình Tạm trú của Sinh viên</h3>
-                    <p class="text-xs text-slate-500 mt-0.5">
-                      Vui lòng chọn đúng tình trạng tạm trú hiện tại của bạn tại Ký túc xá. Ảnh minh chứng được lưu bảo mật riêng tư 100% trong thư mục <b>TinhHinh_TamTru</b> của Ký túc xá.
-                    </p>
-                  </div>
-
-                  <div>
-                    <label class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-2.5">
-                      1. Bạn đã có thông tin tạm trú tại Ký túc xá hay chưa? *
-                    </label>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <button type="button" id="stuResOptHas" onclick="selectStudentResChoice('DA_CO')"
-                        class="text-left p-4 rounded-2xl border-2 border-blue-600 bg-blue-50/70 transition flex items-start gap-3">
-                        <div class="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 mt-0.5">
-                          <i data-lucide="check-circle-2" class="w-5 h-5"></i>
-                        </div>
-                        <div>
-                          <div class="font-extrabold text-sm text-blue-950">Đã có thông tin tạm trú</div>
-                          <div class="text-xs text-slate-600 mt-0.5 leading-relaxed">Đã có thông tin tạm trú trên ứng dụng VNeID hoặc giấy thông báo CT08.</div>
-                        </div>
-                      </button>
-
-                      <button type="button" id="stuResOptNone" onclick="selectStudentResChoice('CHUA_CO')"
-                        class="text-left p-4 rounded-2xl border-2 border-slate-200 bg-white hover:border-amber-400 transition flex items-start gap-3">
-                        <div class="w-9 h-9 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0 mt-0.5">
-                          <i data-lucide="clock" class="w-5 h-5"></i>
-                        </div>
-                        <div>
-                          <div class="font-extrabold text-sm text-slate-900">Chưa có thông tin tạm trú</div>
-                          <div class="text-xs text-slate-600 mt-0.5 leading-relaxed">Chưa được cấp tạm trú hoặc đang chờ kết quả giải quyết hồ sơ.</div>
-                        </div>
-                      </button>
-                    </div>
-                  </div>
-
-                  <!-- Khối tải ảnh bắt buộc cho cả ĐÃ CÓ và CHƯA CÓ tạm trú để hệ thống kiểm tra & lưu Địa chỉ thường trú -->
-                  <div id="stuResUploadSection" class="space-y-3.5">
-                    <div class="flex flex-wrap items-center justify-between gap-2">
-                      <label id="stuResUploadStepLabel" class="block text-xs font-extrabold text-slate-700 uppercase tracking-wider">
-                        2. Tải ảnh chụp thông tin cư trú / tạm trú (VNeID / Giấy CT08) *
-                      </label>
-                      <div id="demoSampleVneidGroup" class="hidden flex flex-wrap items-center gap-1.5">
-                        <button type="button" id="btnDemoSampleVneid" onclick="useSampleVneidProofImage()"
-                          class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-[11px] font-bold transition">
-                          Mẫu VNeID có tạm trú (A001)
-                        </button>
-                        <button type="button" id="btnDemoEmptyVneid" onclick="useSampleEmptyVneidImage()"
-                          class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 text-[11px] font-bold transition">
-                          Mẫu VNeID trống tạm trú (Test báo lỗi)
-                        </button>
-                      </div>
-                    </div>
-
-                    <label for="stuResImageInput"
-                      class="block border-2 border-dashed border-blue-300 hover:border-blue-500 bg-slate-50/80 hover:bg-blue-50/40 rounded-2xl p-5 text-center cursor-pointer transition">
-                      <input id="stuResImageInput" type="file" accept="image/*" onchange="handleStudentResImageChange(event)" class="hidden" />
-                      <div class="w-11 h-11 rounded-2xl bg-blue-100 text-blue-700 flex items-center justify-center mx-auto mb-2.5">
-                        <i data-lucide="image-plus" class="w-5 h-5"></i>
-                      </div>
-                      <div id="stuResUploadClickTitle" class="text-sm font-bold text-slate-800">Bấm để chọn ảnh chụp Thông tin cư trú (VNeID / CT08) từ điện thoại hoặc máy tính</div>
-                      <div id="stuResUploadHintText" class="text-xs text-slate-500 mt-1">Bắt buộc tải ảnh đối với cả sinh viên Đã có và Chưa có tạm trú để hệ thống kiểm tra và lưu lại Địa chỉ thường trú</div>
-                    </label>
-
-                    <div id="stuResImagePreviewWrap" class="hidden bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-2.5">
-                      <div class="flex items-center justify-between text-xs">
-                        <span class="font-bold text-emerald-800 flex items-center gap-1.5">
-                          <i data-lucide="file-image" class="w-4 h-4 text-emerald-600"></i>
-                          <span id="stuResImageFileName">Ảnh thông tin tạm trú đã chọn</span>
-                        </span>
-                        <button type="button" onclick="clearStudentResImage()" class="text-rose-600 hover:underline font-bold">Xóa chọn lại</button>
-                      </div>
-                      <img id="stuResImagePreview" alt="Xem trước ảnh tạm trú" class="max-h-72 max-w-full mx-auto rounded-xl border border-slate-200 object-contain bg-white" />
-                    </div>
-
-                    <!-- Tiến trình AI đọc ảnh -->
-                    <div id="stuResAiProgressWrap" class="hidden bg-blue-50 border border-blue-200 rounded-2xl p-3.5 space-y-2">
-                      <div class="flex items-center justify-between text-xs font-bold text-blue-900">
-                        <span id="stuResAiProgressText">Hệ thống đang kiểm tra Phòng tạm trú, Ngày hết hạn &amp; Địa chỉ thường trú...</span>
-                        <span id="stuResAiProgressPct" class="font-mono">0%</span>
-                      </div>
-                      <div class="w-full h-2 bg-blue-100 rounded-full overflow-hidden">
-                        <div id="stuResAiProgressBar" class="h-full bg-gradient-to-r from-blue-600 to-emerald-500 transition-all duration-200" style="width: 10%;"></div>
-                      </div>
-                    </div>
-
-                    <!-- Kết quả AI đọc trước tức thì ngay khi chọn ảnh (giúp bấm Gửi lưu siêu tốc) -->
-                    <div id="stuResLiveAiPreview" class="hidden bg-emerald-50/90 border border-emerald-200 rounded-2xl p-3.5 text-xs space-y-1.5"></div>
-                  </div>
-
-                  <div>
-                    <label class="block text-xs font-bold text-slate-600 mb-1.5">Ghi chú thêm (tùy chọn)</label>
-                    <input id="stuResNoteInput" type="text" placeholder="Ghi chú thêm cho Ban Quản lý KTX nếu cần..."
-                      class="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-blue-600 outline-none" />
-                  </div>
-
-                  <div class="pt-1">
-                    <button type="button" id="btnSubmitStudentRes" onclick="submitStudentResidenceStatus()"
-                      class="w-full sm:w-auto px-6 py-3 bg-gradient-to-r from-blue-700 to-indigo-700 hover:from-blue-800 hover:to-indigo-800 text-white rounded-xl text-sm font-extrabold shadow-md shadow-blue-600/20 transition flex items-center justify-center gap-2">
-                      <i data-lucide="send" class="w-4 h-4"></i>
-                      <span>Gửi cập nhật Tình hình tạm trú</span>
-                    </button>
-                  </div>
-                </div>
-              </div>
+              <div id="stuRegList" class="space-y-4"></div>
+              <div id="stuAgreementBox" class="space-y-3 pt-2"></div>
             </div>
           </div>
         </section>
@@ -605,7 +471,7 @@
                 <button type="button" id="btnBatchDeleteReg" onclick="batchDeleteSelectedRegsUI()" class="hidden px-3.5 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl transition shadow-sm">
                   Xóa mục chưa ký
                 </button>
-                <button type="button" onclick="loadRegistrations(true)" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl">
+                <button type="button" onclick="loadRegistrations()" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl">
                   Tải lại
                 </button>
               </div>
@@ -659,280 +525,6 @@
                 </thead>
                 <tbody id="regTableBody" class="divide-y divide-slate-100"></tbody>
               </table>
-            </div>
-          </div>
-        </section>
-
-        <!-- ===== PANEL: QUẢN LÝ & THỐNG KÊ TÌNH HÌNH TẠM TRÚ (AI + GỬI MAIL ĐỀ NGHỊ / NHẮC CẬP NHẬT) ===== -->
-        <section id="tab-residence-status" class="tab-panel hidden space-y-5">
-          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5" id="resOverviewStats"></div>
-
-          <div class="card-elevated p-5 space-y-4">
-            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3.5">
-              <div>
-                <h2 class="font-extrabold text-base text-slate-900 flex items-center gap-2">
-                  <i data-lucide="scan-search" class="w-4 h-4 text-blue-700"></i>
-                  <span>Thống kê &amp; Duyệt Tình hình Tạm trú Sinh viên</span>
-                </h2>
-                <p class="text-xs text-slate-500 mt-0.5">
-                  Kiểm tra thông tin tạm trú sinh viên gửi lên, tích chọn <b>duyệt lẻ hoặc duyệt hàng loạt</b> để đồng bộ chính thức sang <b>Data Sinh viên</b> và gửi Email đề nghị / nhắc cập nhật qua <b>tamtru.ktxhcmue.com</b>.
-                </p>
-              </div>
-              <div class="flex flex-wrap items-center gap-2">
-                <span id="resEmailQuotaBadge" class="hidden px-3 py-1.5 rounded-xl bg-blue-50 text-blue-800 border border-blue-200 text-xs font-bold"></span>
-                <a id="btnOpenResDriveFolder" href="https://tamtru.ktxhcmue.com" target="_blank" rel="noopener"
-                  class="hidden px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 rounded-xl text-xs font-bold transition flex items-center gap-1.5">
-                  <i data-lucide="folder-lock" class="w-3.5 h-3.5 text-blue-700"></i>
-                  <span>Thư mục ảnh TinhHinh_TamTru</span>
-                </a>
-                <button type="button" onclick="loadAdminResidenceOverview(true)" class="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl flex items-center gap-1.5">
-                  <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
-                  <span>Tải lại</span>
-                </button>
-              </div>
-            </div>
-
-            <!-- Thanh chuyển Tab con trong Tình hình tạm trú: (1) Danh sách & Duyệt hồ sơ | (2) Phòng tạm trú -->
-            <div class="flex flex-wrap items-center gap-2 bg-slate-100/90 p-1.5 rounded-2xl border border-slate-200/80 w-fit">
-              <button type="button" id="btnResSubTabOverview" onclick="switchResidenceSubTab('OVERVIEW')"
-                class="px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold bg-white text-blue-900 shadow-sm transition flex items-center gap-2">
-                <i data-lucide="list-checks" class="w-4 h-4 text-blue-700"></i>
-                <span>Danh sách &amp; Duyệt hồ sơ</span>
-                <span id="resSubTabOverviewCount" class="px-2 py-0.5 rounded-full text-[11px] bg-blue-100 text-blue-800 font-extrabold">0</span>
-              </button>
-              <button type="button" id="btnResSubTabTempRooms" onclick="switchResidenceSubTab('TEMP_ROOMS')"
-                class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold text-slate-600 hover:text-slate-900 transition flex items-center gap-2">
-                <i data-lucide="building-2" class="w-4 h-4 text-indigo-600"></i>
-                <span>Phòng tạm trú</span>
-                <span id="resSubTabTempRoomsCount" class="px-2 py-0.5 rounded-full text-[11px] bg-indigo-100 text-indigo-800 font-extrabold">0 phòng</span>
-              </button>
-            </div>
-
-            <!-- ================= SUB-PANEL 1: DANH SÁCH & DUYỆT HỒ SƠ ================= -->
-            <div id="resSubPanelOverview" class="space-y-4">
-            <!-- Thanh bộ lọc đa tiêu chí -->
-            <div class="flex flex-wrap items-center justify-between gap-2.5">
-              <div class="flex flex-wrap items-center gap-2">
-                <select id="resFilterUpdated" onchange="renderAdminResidenceTable()" class="px-3 py-2 border border-slate-300 rounded-xl text-xs sm:text-sm bg-slate-50 font-medium">
-                  <option value="ALL">Tất cả trạng thái cập nhật</option>
-                  <option value="CHO_DUYET">Đã gửi • Chờ Admin duyệt</option>
-                  <option value="DA_DUYET">Đã duyệt (Đã đồng bộ Data SV)</option>
-                  <option value="DA_CAP_NHAT">Tất cả SV đã gửi cập nhật</option>
-                  <option value="CHUA_CAP_NHAT">Chưa cập nhật tình hình</option>
-                </select>
-
-                <select id="resFilterHasTemp" onchange="renderAdminResidenceTable()" class="px-3 py-2 border border-slate-300 rounded-xl text-xs sm:text-sm bg-slate-50 font-medium">
-                  <option value="ALL">Tất cả thông tin tạm trú</option>
-                  <option value="DA_CO">Đã có thông tin tạm trú</option>
-                  <option value="CHUA_CO">Chưa có thông tin tạm trú</option>
-                  <option value="CON_HAN">Còn hạn tạm trú</option>
-                  <option value="SAP_HET_HAN">Sắp hết hạn (&le; 30 ngày)</option>
-                  <option value="HET_HAN">Đã hết hạn tạm trú</option>
-                  <option value="LECH_PHONG">Phòng tạm trú khác phòng KTX</option>
-                  <option value="THIEU_THUONG_TRU">Đã gửi cập nhật nhưng thiếu ĐC thường trú</option>
-                </select>
-
-                <select id="resFilterBlock" onchange="onResFilterBlockChange()" class="px-3 py-2 border border-blue-300 rounded-xl text-xs sm:text-sm bg-blue-50/60 text-blue-950 font-bold">
-                  <option value="ALL">Tất cả dãy nhà</option>
-                </select>
-
-                <select id="resFilterRoom" onchange="renderAdminResidenceTable()" class="px-3 py-2 border border-slate-300 rounded-xl text-xs sm:text-sm bg-slate-50 font-medium">
-                  <option value="ALL">Tất cả phòng</option>
-                </select>
-
-                <input id="resFilterSearch" oninput="renderAdminResidenceTable()" type="text"
-                  placeholder="Tìm MSSV, tên, phòng, ngày hết hạn, địa chỉ thường trú..."
-                  class="px-3.5 py-2 border border-slate-300 rounded-xl text-xs sm:text-sm w-60 focus:ring-2 focus:ring-blue-600 outline-none" />
-              </div>
-
-              <div class="flex flex-wrap items-center gap-1.5">
-                <button type="button" id="btnBatchApproveRes" onclick="batchApproveResidenceReportsUI()"
-                  class="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg transition shadow-sm flex items-center gap-1"
-                  title="Duyệt các sinh viên đã tích chọn (hoặc các hồ sơ Chờ duyệt đang lọc) để cập nhật chính thức qua bảng Data Sinh viên">
-                  <i data-lucide="check-check" class="w-3.5 h-3.5"></i>
-                  <span id="btnBatchApproveResLabel">Duyệt cập nhật Data SV</span>
-                </button>
-                <button type="button" id="btnBatchResetRes" onclick="openBatchResetResidenceModalUI()"
-                  class="px-2.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-lg transition shadow-sm flex items-center gap-1"
-                  title="Tích chọn gỡ làm lại hàng loạt (hoặc gỡ theo danh sách đang lọc) và gửi Email đề nghị cập nhật lại">
-                  <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
-                  <span id="btnBatchResetResLabel">Gỡ / Làm lại hàng loạt</span>
-                </button>
-                <button type="button" onclick="sendResidenceEmailsByFilterUI('DE_NGHI')"
-                  class="px-2.5 py-1.5 bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold rounded-lg transition shadow-sm flex items-center gap-1"
-                  title="Gửi Email đề nghị cập nhật cho sinh viên đã tích chọn hoặc danh sách đang lọc">
-                  <i data-lucide="mail-plus" class="w-3.5 h-3.5"></i>
-                  <span id="btnSendReqByFilterLabel">Gửi mail đề nghị cập nhật</span>
-                </button>
-                <button type="button" onclick="sendResidenceEmailsByFilterUI('NHAC_NHO')"
-                  class="px-2.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-lg transition shadow-sm flex items-center gap-1"
-                  title="Gửi Email nhắc cập nhật cho sinh viên đã tích chọn hoặc các SV chưa cập nhật đang lọc">
-                  <i data-lucide="bell-ring" class="w-3.5 h-3.5"></i>
-                  <span id="btnSendRemByFilterLabel">Gửi mail nhắc cập nhật</span>
-                </button>
-              </div>
-            </div>
-
-            <!-- Thanh bấm lọc nhanh theo Dãy nhà KTX (Dãy A, Dãy B, Dãy C...) để gửi mail theo từng đợt nhỏ -->
-            <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100 text-xs" id="resQuickBlockBar"></div>
-
-            <!-- Thanh lọc nhanh & Xuất Excel danh sách Tình hình tạm trú -->
-            <div class="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-slate-100">
-              <div class="flex flex-wrap items-center gap-1.5 text-xs">
-                <span class="text-slate-500 font-semibold mr-1">Lọc nhanh:</span>
-                <button type="button" onclick="quickFilterResidenceOverview('ALL')" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold transition">Tất cả</button>
-                <button type="button" onclick="quickFilterResidenceOverview('CHO_DUYET')" class="px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-900 border border-blue-200 font-bold transition">Chờ Admin duyệt</button>
-                <button type="button" onclick="quickFilterResidenceOverview('DA_DUYET')" class="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 font-bold transition">Đã duyệt Data SV</button>
-                <button type="button" onclick="quickFilterResidenceOverview('CHUA_CAP_NHAT')" class="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 font-bold transition">Chưa cập nhật</button>
-                <button type="button" onclick="quickFilterResidenceOverview('CHUA_CO')" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 font-bold transition">Báo chưa có tạm trú</button>
-                <button type="button" onclick="quickFilterResidenceOverview('SAP_HOAC_HET_HAN')" class="px-3 py-1.5 rounded-xl bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-200 font-bold transition">Sắp / Đã hết hạn</button>
-                <button type="button" onclick="quickFilterResidenceOverview('LECH_PHONG')" class="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 font-semibold transition">Lệch phòng</button>
-                <span id="resFilteredCountBadge" class="ml-1 px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 font-bold">0 sinh viên</span>
-              </div>
-
-              <div class="flex flex-wrap items-center gap-2">
-                <button type="button" onclick="sendResidenceEmailsToFilteredUnupdatedUI()"
-                  class="px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-sm transition flex items-center gap-1.5">
-                  <i data-lucide="send" class="w-3.5 h-3.5"></i>
-                  <span>Nhắc tất cả SV chưa cập nhật đang lọc</span>
-                </button>
-                <button type="button" onclick="exportResidenceStatusExcel()"
-                  class="px-3.5 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold shadow-sm transition flex items-center gap-1.5">
-                  <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>
-                  <span id="btnExportResExcelLabel">Xuất Excel theo bộ lọc</span>
-                </button>
-              </div>
-            </div>
-
-            <!-- THANH TÍCH CHỌN HỒ SƠ ĐỂ DUYỆT HÀNG LOẠT HOẶC GỠ LÀM LẠI HÀNG LOẠT -->
-            <div id="resBulkCheckedBar" class="flex flex-wrap items-center justify-between gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200/90 transition">
-              <div class="flex flex-wrap items-center gap-2 text-xs">
-                <label class="inline-flex items-center gap-2 font-bold text-slate-800 cursor-pointer select-none">
-                  <input type="checkbox" id="chkResBarSelectAll" onchange="toggleAllResCheckboxes(this.checked)" class="w-4 h-4 accent-blue-600 rounded cursor-pointer" />
-                  <span>Tích chọn tất cả đang lọc</span>
-                </label>
-                <button type="button" onclick="selectAllUpdatedResCheckboxes()"
-                  class="px-2.5 py-1 rounded-lg bg-white hover:bg-blue-50 text-blue-800 border border-blue-200 font-bold transition">
-                  Chọn nhanh tất cả hồ sơ đã gửi
-                </button>
-                <span id="resCheckedCountBadge" class="px-2.5 py-1 rounded-full bg-slate-200/80 text-slate-700 font-extrabold">
-                  Đã tích chọn: 0 hồ sơ
-                </span>
-              </div>
-              <div class="flex flex-wrap items-center gap-1.5">
-                <button type="button" onclick="batchApproveSelectedOnlyUI()"
-                  class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-sm transition flex items-center gap-1.5">
-                  <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i>
-                  <span id="btnBarApproveSelectedLbl">Duyệt hồ sơ đã tích chọn</span>
-                </button>
-                <button type="button" onclick="batchResetSelectedOnlyUI()"
-                  class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold shadow-sm transition flex items-center gap-1.5">
-                  <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
-                  <span id="btnBarResetSelectedLbl">Gỡ hàng loạt hồ sơ đã tích chọn</span>
-                </button>
-                <button type="button" id="btnBarClearResSelection" onclick="toggleAllResCheckboxes(false)"
-                  class="hidden px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-600 border border-slate-300 text-xs font-semibold transition">
-                  Bỏ chọn
-                </button>
-              </div>
-            </div>
-
-            <div class="overflow-x-auto rounded-xl border border-slate-200/80">
-              <table class="w-full text-xs sm:text-[13px] text-left border-collapse">
-                <thead>
-                  <tr class="bg-slate-50 border-b border-slate-200 text-slate-600 text-[10.5px] font-extrabold uppercase tracking-wide">
-                    <th class="px-2.5 py-2.5 w-7"><input type="checkbox" id="chkAllResTable" onchange="toggleAllResCheckboxes(this.checked)" /></th>
-                    <th class="px-2.5 py-2.5 whitespace-nowrap">Sinh viên / MSSV</th>
-                    <th class="px-2 py-2.5 whitespace-nowrap">Phòng</th>
-                    <th class="px-2 py-2.5 whitespace-nowrap">Duyệt</th>
-                    <th class="px-2 py-2.5 whitespace-nowrap">Tạm trú</th>
-                    <th class="px-2 py-2.5 whitespace-nowrap">Phòng TT</th>
-                    <th class="px-2 py-2.5 whitespace-nowrap">Hết hạn</th>
-                    <th class="px-2.5 py-2.5 min-w-[260px] w-[32%]">Địa chỉ thường trú</th>
-                    <th class="px-2.5 py-2.5 text-right whitespace-nowrap">Thao tác</th>
-                  </tr>
-                </thead>
-                <tbody id="resOverviewTableBody" class="divide-y divide-slate-100"></tbody>
-              </table>
-            </div>
-            </div>
-
-            <!-- ================= SUB-PANEL 2: PHÒNG TẠM TRÚ (XẾP CÙNG PHÒNG VỚI NHAU & LỌC PHÒNG TẠM TRÚ) ================= -->
-            <div id="resSubPanelTempRooms" class="hidden space-y-4">
-              <div class="bg-indigo-50/70 border border-indigo-200/80 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
-                <div class="flex items-start gap-2.5 text-xs text-indigo-950">
-                  <i data-lucide="users" class="w-4 h-4 text-indigo-700 shrink-0 mt-0.5"></i>
-                  <div>
-                    <b>Nhóm Sinh viên theo Phòng tạm trú:</b> Các sinh viên đã cập nhật <b>Phòng tạm trú</b> trùng nhau được tự động gom và xếp liền kề trong cùng một nhóm phòng để dễ kiểm tra nhân khẩu từng phòng.
-                  </div>
-                </div>
-                <div class="flex flex-wrap items-center gap-2">
-                  <span id="resTempRoomSummaryBadge" class="px-3 py-1 rounded-full bg-white border border-indigo-200 text-indigo-900 text-xs font-extrabold">
-                    0 phòng tạm trú • 0 sinh viên
-                  </span>
-                  <button type="button" onclick="exportTempRoomGroupedExcel()"
-                    class="px-3.5 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold shadow-sm transition flex items-center gap-1.5">
-                    <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>
-                    <span>Xuất Excel Phòng tạm trú</span>
-                  </button>
-                </div>
-              </div>
-
-              <!-- Thanh công cụ Lọc Phòng tạm trú -->
-              <div class="flex flex-wrap items-center justify-between gap-2.5">
-                <div class="flex flex-wrap items-center gap-2">
-                  <select id="resTempRoomBlockFilter" onchange="onResTempRoomBlockChange()"
-                    class="px-3 py-2 border border-indigo-300 rounded-xl text-xs sm:text-sm bg-indigo-50/60 text-indigo-950 font-bold">
-                    <option value="ALL">Tất cả dãy phòng tạm trú</option>
-                  </select>
-
-                  <select id="resTempRoomSelectFilter" onchange="renderAdminTempRoomGroupedTab()"
-                    class="px-3 py-2 border border-blue-300 rounded-xl text-xs sm:text-sm bg-white text-slate-900 font-bold">
-                    <option value="ALL">Tất cả phòng tạm trú</option>
-                  </select>
-
-                  <select id="resTempRoomModeFilter" onchange="renderAdminTempRoomGroupedTab()"
-                    class="px-3 py-2 border border-slate-300 rounded-xl text-xs sm:text-sm bg-slate-50 font-medium">
-                    <option value="ALL">Tất cả SV đã cập nhật phòng tạm trú</option>
-                    <option value="CUNG_PHONG_2_PLUS">Phòng có từ 2 SV cùng phòng trở lên</option>
-                    <option value="CHO_DUYET">Có hồ sơ Chờ Admin duyệt</option>
-                    <option value="DA_DUYET">Chỉ hồ sơ Đã duyệt</option>
-                    <option value="LECH_PHONG">Phòng tạm trú lệch Phòng KTX hiện tại</option>
-                    <option value="SAP_HOAC_HET_HAN">Sắp hoặc đã hết hạn tạm trú</option>
-                  </select>
-
-                  <input id="resTempRoomSearchInput" oninput="renderAdminTempRoomGroupedTab()" type="text"
-                    placeholder="Nhập mã phòng tạm trú (VD: A002), tên SV, MSSV..."
-                    class="px-3.5 py-2 border border-slate-300 rounded-xl text-xs sm:text-sm w-64 focus:ring-2 focus:ring-indigo-600 outline-none" />
-
-                  <button type="button" onclick="resetResTempRoomFilters()"
-                    class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">
-                    Đặt lại lọc
-                  </button>
-                </div>
-              </div>
-
-              <!-- Thanh bấm chọn nhanh từng Phòng tạm trú -->
-              <div id="resTempRoomChipsBar" class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100 text-xs"></div>
-
-              <!-- Bảng xếp nhóm Sinh viên cùng Phòng tạm trú -->
-              <div class="overflow-x-auto rounded-xl border border-slate-200/80">
-                <table class="w-full text-xs sm:text-[13px] text-left border-collapse">
-                  <thead>
-                    <tr class="bg-slate-50 border-b border-slate-200 text-slate-600 text-[10.5px] font-extrabold uppercase tracking-wide">
-                      <th class="px-2.5 py-2.5 w-10 text-center">STT</th>
-                      <th class="px-2.5 py-2.5 whitespace-nowrap">Phòng tạm trú</th>
-                      <th class="px-2.5 py-2.5 whitespace-nowrap">Sinh viên cùng phòng / MSSV</th>
-                      <th class="px-2.5 py-2.5 whitespace-nowrap">Phòng KTX hiện tại</th>
-                      <th class="px-2.5 py-2.5 whitespace-nowrap">Trạng thái duyệt</th>
-                      <th class="px-2.5 py-2.5 whitespace-nowrap">Hết hạn TT</th>
-                      <th class="px-2.5 py-2.5 min-w-[250px] w-[30%]">Địa chỉ thường trú</th>
-                      <th class="px-2.5 py-2.5 text-right whitespace-nowrap">Thao tác</th>
-                    </tr>
-                  </thead>
-                  <tbody id="resTempRoomGroupedTableBody" class="divide-y divide-slate-100"></tbody>
-                </table>
-              </div>
             </div>
           </div>
         </section>
@@ -1569,7 +1161,7 @@
             <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-3.5 flex items-start gap-3 text-xs text-emerald-900">
               <i data-lucide="shield-check" class="w-5 h-5 text-emerald-600 shrink-0 mt-0.5"></i>
               <div>
-                <b>Chính sách Bảo mật OTP Email 2 Lớp:</b> Sinh viên đăng nhập 100% qua <b>Mã OTP gửi tới Email</b> trong bảng Data SV. Tài khoản <b>Quản trị viên</b> và <b>Chuyên viên</b> bắt buộc gửi thẳng OTP tới đúng địa chỉ <b>Email đã cấu hình sẵn</b> trong bảng Tài khoản (từ chối đăng nhập nếu chưa có Email).
+                <b>Chính sách Xác thực Không mật khẩu cho Sinh viên:</b> Sinh viên đăng nhập 100% qua <b>Mã OTP gửi tới Email</b> trong bảng Data SV (không lưu mật khẩu CCCD trong bảng Tài khoản). Bảng dưới đây chỉ quản lý tài khoản nội bộ của <b>Admin</b> và <b>Chuyên viên</b>.
               </div>
             </div>
 
@@ -1580,7 +1172,7 @@
                   <option value="ADMIN">Quản trị viên (ADMIN)</option>
                   <option value="STAFF">Chuyên viên (STAFF)</option>
                 </select>
-                <input id="filterUserSearch" oninput="renderUsersTable()" type="text" placeholder="Tìm tài khoản, họ tên, email..."
+                <input id="filterUserSearch" oninput="renderUsersTable()" type="text" placeholder="Tìm tài khoản, họ tên..."
                   class="px-3.5 py-2 border border-slate-300 rounded-xl text-sm w-60" />
               </div>
               <button type="button" onclick="openUserModal()" class="px-4 py-2 bg-blue-700 hover:bg-blue-800 text-white rounded-xl text-xs sm:text-sm font-bold shadow-sm">
@@ -1594,7 +1186,6 @@
                   <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase text-slate-600">
                     <th class="p-3">Tên đăng nhập</th>
                     <th class="p-3">Họ và tên</th>
-                    <th class="p-3">Email nhận mã OTP</th>
                     <th class="p-3">Vai trò</th>
                     <th class="p-3">Trạng thái</th>
                     <th class="p-3">Đăng nhập gần nhất</th>
@@ -1705,8 +1296,8 @@
                   <textarea id="cfgNoiDung" rows="2" class="w-full px-3.5 py-2 border rounded-xl text-sm"></textarea>
                 </div>
                 <div class="md:col-span-2">
-                  <label class="block text-xs font-bold text-blue-800 mb-1">Đường link Web App chính thức gắn trong mọi Email (Ký trực tiếp, Đăng nhập OTP &amp; Tình hình tạm trú)</label>
-                  <input id="cfgWebAppUrl" type="text" placeholder="https://tamtru.ktxhcmue.com" class="w-full px-3.5 py-2 border border-blue-300 bg-blue-50/40 rounded-xl text-sm font-mono font-semibold text-blue-900" />
+                  <label class="block text-xs font-bold text-slate-600 mb-1">Đường link Web App chính thức (gửi kèm trong Email mời ký)</label>
+                  <input id="cfgWebAppUrl" type="text" class="w-full px-3.5 py-2 border rounded-xl text-sm font-mono" />
                 </div>
                 <div>
                   <label class="block text-xs font-bold text-slate-600 mb-1">Tên người gửi hiển thị trên Email</label>
@@ -1743,18 +1334,6 @@
                 <div class="md:col-span-2">
                   <label class="block text-xs font-bold text-slate-600 mb-1">Tiêu đề Email thông báo trạng thái thay chủ hộ (<code class="bg-slate-100 px-1 rounded">{{PHONG}}</code>, <code class="bg-slate-100 px-1 rounded">{{TRANG_THAI}}</code>)</label>
                   <input id="cfgEmailHeadChangeSubject" type="text" class="w-full px-3.5 py-2 border rounded-xl text-sm" />
-                </div>
-                <div class="md:col-span-2">
-                  <label class="block text-xs font-bold text-slate-600 mb-1">Tiêu đề Email đề nghị sinh viên cập nhật Tình hình tạm trú</label>
-                  <input id="cfgEmailResRequestSubject" type="text" class="w-full px-3.5 py-2 border rounded-xl text-sm" />
-                </div>
-                <div class="md:col-span-2">
-                  <label class="block text-xs font-bold text-slate-600 mb-1">Tiêu đề Email nhắc nhở sinh viên cập nhật Tình hình tạm trú</label>
-                  <input id="cfgEmailResRemindSubject" type="text" class="w-full px-3.5 py-2 border rounded-xl text-sm" />
-                </div>
-                <div class="md:col-span-2">
-                  <label class="block text-xs font-bold text-slate-600 mb-1">Khóa tích hợp nhận diện ảnh nâng cao (Gemini API Key) (Tùy chọn — Để trống hệ thống vẫn tự động kiểm tra thông tin ảnh tiếng Việt)</label>
-                  <input id="cfgGeminiApiKey" type="password" autocomplete="off" placeholder="Tùy chọn: AIzaSy... (nếu muốn kết hợp thêm Gemini 2.5 Flash Vision)" class="w-full px-3.5 py-2 border rounded-xl text-sm font-mono" />
                 </div>
                 <div>
                   <label class="block text-xs font-bold text-slate-600 mb-1">2 số đầu MSSV SV ra trường</label>
@@ -2167,15 +1746,11 @@
       <div class="p-5 space-y-3 text-sm">
         <div>
           <label class="block text-xs font-bold text-slate-600 mb-1">Tên đăng nhập *</label>
-          <input id="usrFormUsername" type="text" class="w-full px-3 py-2 border rounded-xl font-mono" />
+          <input id="usrFormUsername" type="text" class="w-full px-3 py-2 border rounded-xl" />
         </div>
         <div>
           <label class="block text-xs font-bold text-slate-600 mb-1">Họ và tên *</label>
           <input id="usrFormFullName" type="text" class="w-full px-3 py-2 border rounded-xl" />
-        </div>
-        <div>
-          <label class="block text-xs font-bold text-blue-800 mb-1">Địa chỉ Email bảo mật (Nhận mã OTP bắt buộc khi đăng nhập) *</label>
-          <input id="usrFormEmail" type="email" placeholder="Nhập Email nhận mã OTP của Quản trị / Chuyên viên" class="w-full px-3 py-2 border border-blue-300 bg-blue-50/40 rounded-xl" />
         </div>
         <div>
           <label class="block text-xs font-bold text-slate-600 mb-1">Vai trò phân quyền</label>
@@ -2185,8 +1760,8 @@
           </select>
         </div>
         <div>
-          <label id="usrFormPasswordLabel" class="block text-xs font-bold text-slate-600 mb-1">Mật khẩu bảo mật (tối thiểu 8 ký tự)</label>
-          <input id="usrFormPassword" type="password" placeholder="Nhập mật khẩu (>= 8 ký tự)" class="w-full px-3 py-2 border rounded-xl" />
+          <label class="block text-xs font-bold text-slate-600 mb-1">Mật khẩu bảo mật (tối thiểu 8 ký tự)</label>
+          <input id="usrFormPassword" type="password" placeholder="Băm Salted HMAC-SHA256" class="w-full px-3 py-2 border rounded-xl" />
         </div>
       </div>
       <div class="px-5 py-3.5 bg-slate-50 border-t flex justify-end gap-2">
@@ -2211,115 +1786,6 @@
       <div class="px-5 py-3.5 bg-slate-50 border-t flex justify-end gap-2">
         <button type="button" onclick="closeModal('pwdModal')" class="px-4 py-2 text-xs font-semibold bg-white border rounded-xl">Hủy</button>
         <button type="button" onclick="submitChangePassword()" class="px-4 py-2 text-xs font-bold bg-blue-700 hover:bg-blue-800 text-white rounded-xl">Cập nhật</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- MODAL: XEM ẢNH MINH CHỨNG TẠM TRÚ & ĐIỀU CHỈNH KẾT QUẢ PHÂN TÍCH AI -->
-  <div id="resProofModal" class="hidden fixed inset-0 bg-slate-950/55 z-40 flex items-center justify-center p-3 overflow-y-auto backdrop-blur-[1px]">
-    <div class="bg-white rounded-3xl shadow-2xl w-full max-w-2xl my-4 overflow-hidden">
-      <div class="bg-slate-900 text-white px-5 py-4 flex items-center justify-between">
-        <div>
-          <h3 class="font-extrabold text-sm sm:text-base">Chi tiết Tình hình Tạm trú &amp; Duyệt Ảnh minh chứng</h3>
-          <p id="resModalSubHeader" class="text-xs text-blue-200 mt-0.5"></p>
-        </div>
-        <button type="button" onclick="closeModal('resProofModal')" class="text-white/80 hover:text-white text-xl leading-none">&times;</button>
-      </div>
-      <div class="p-5 space-y-4 max-h-[82vh] overflow-y-auto text-sm">
-        <input type="hidden" id="resModalStudentId" />
-
-        <!-- Khung ảnh minh chứng từ thư mục TinhHinh_TamTru -->
-        <div id="resModalImageSection" class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 text-center space-y-2">
-          <div id="resModalImageLoading" class="text-xs text-slate-500 py-6">Đang kiểm tra ảnh minh chứng trong thư mục TinhHinh_TamTru...</div>
-          <img id="resModalImageEl" alt="Ảnh thông tin tạm trú" class="hidden max-h-80 max-w-full mx-auto rounded-xl border border-slate-300 object-contain bg-white" />
-        </div>
-
-        <div id="resModalAiBox" class="hidden bg-blue-50/80 border border-blue-200 rounded-2xl p-3.5 text-xs space-y-1">
-          <div class="font-bold text-blue-950 flex items-center justify-between">
-            <span>Nội dung hệ thống kiểm tra trên ảnh:</span>
-            <span id="resModalAiSource" class="px-2 py-0.5 rounded bg-blue-100 text-blue-800 font-mono text-[10px]"></span>
-          </div>
-          <p id="resModalAiRawText" class="text-slate-700 leading-relaxed break-words"></p>
-        </div>
-
-        <div id="resModalEditSection" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
-          <div>
-            <label class="block text-xs font-bold text-slate-600 mb-1">Tình trạng tạm trú</label>
-            <select id="resModalHasTemp" class="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white text-sm font-semibold focus:ring-2 focus:ring-blue-500 outline-none">
-              <option value="DA_CO">Đã có thông tin tạm trú</option>
-              <option value="CHUA_CO">Chưa có thông tin tạm trú</option>
-            </select>
-          </div>
-          <div>
-            <label class="block text-xs font-bold text-slate-600 mb-1">Phòng KTX hiện tại</label>
-            <input id="resModalCurrentRoom" type="text" placeholder="VD: A001" class="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono font-bold uppercase focus:ring-2 focus:ring-blue-500 outline-none" />
-          </div>
-          <div>
-            <div class="flex items-center justify-between mb-1">
-              <label class="block text-xs font-bold text-blue-800">Phòng tạm trú</label>
-              <button type="button" onclick="syncResModalRoomToKtx()" class="text-[10.5px] font-bold text-blue-700 hover:underline" title="Gán Phòng KTX bằng Phòng tạm trú">= Phòng KTX</button>
-            </div>
-            <input id="resModalRoom" type="text" placeholder="VD: A001" class="w-full px-3 py-2 border border-blue-300 bg-blue-50/40 rounded-xl font-mono font-bold uppercase focus:ring-2 focus:ring-blue-500 outline-none" />
-          </div>
-          <div>
-            <label class="block text-xs font-bold text-slate-600 mb-1">Ngày hết hạn (dd/mm/yyyy)</label>
-            <input id="resModalExpiry" type="text" placeholder="VD: 30/07/2027" class="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono focus:ring-2 focus:ring-blue-500 outline-none" />
-          </div>
-          <div class="sm:col-span-2 lg:col-span-4">
-            <label class="block text-xs font-bold text-blue-800 mb-1">Nơi thường trú / Địa chỉ thường trú của sinh viên (Cho phép chỉnh sửa)</label>
-            <input id="resModalPermanentAddress" type="text" placeholder="VD: TỔ 07, ẤP TÂN THÀNH, Xã Tân Tập, Tỉnh Tây Ninh" class="w-full px-3.5 py-2 border border-blue-300 bg-blue-50/30 rounded-xl text-sm font-medium focus:ring-2 focus:ring-blue-500 outline-none" />
-          </div>
-        </div>
-
-        <div id="resModalSyncWrap">
-          <label class="flex items-center gap-2.5 text-xs text-emerald-900 bg-emerald-50 border border-emerald-200 p-3 rounded-xl cursor-pointer font-semibold">
-            <input id="resModalSyncStu" type="checkbox" checked class="w-4 h-4 accent-emerald-600" />
-            <span>Duyệt hồ sơ này &amp; cập nhật trạng thái tạm trú sang bảng <b>Data Sinh viên</b> (không gửi Email khi duyệt để tiết kiệm hạn mức mail)</span>
-          </label>
-        </div>
-      </div>
-      <div class="px-5 py-3.5 bg-slate-50 border-t flex flex-wrap items-center justify-between gap-2">
-        <button type="button" id="btnResetResModal" onclick="openResetResidenceModalFromDetail()"
-          class="px-3.5 py-2 text-xs font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl">
-          Gỡ hồ sơ &amp; YC cập nhật lại
-        </button>
-        <div class="flex items-center gap-2 ml-auto">
-          <button type="button" onclick="closeModal('resProofModal')" class="px-4 py-2 text-xs font-semibold bg-white border border-slate-300 rounded-xl">Đóng</button>
-          <button type="button" id="btnSaveResModal" onclick="saveAdminResidenceEdit()" class="px-5 py-2 text-xs font-bold bg-blue-700 hover:bg-blue-800 text-white rounded-xl shadow-sm">Lưu cập nhật</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- MODAL: ADMIN GỠ LÀM LẠI (LẺ HOẶC HÀNG LOẠT) & GỬI MAIL ĐỀ NGHỊ SINH VIÊN CẬP NHẬT LẠI -->
-  <div id="resResetModal" class="hidden fixed inset-0 bg-slate-950/55 z-40 flex items-center justify-center p-3 backdrop-blur-[1px]">
-    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden">
-      <div class="bg-amber-600 text-white px-5 py-3.5 flex items-center justify-between">
-        <h3 id="resResetModalTitle" class="font-extrabold text-sm">Gỡ làm lại &amp; Gửi mail đề nghị cập nhật lại Tình hình tạm trú</h3>
-        <button type="button" onclick="closeModal('resResetModal')" class="text-white/80 hover:text-white text-xl leading-none">&times;</button>
-      </div>
-      <div class="p-5 space-y-3.5 text-sm">
-        <input type="hidden" id="resResetStudentId" />
-        <div id="resResetStudentSummary" class="text-xs bg-amber-50 border border-amber-200 text-amber-950 rounded-xl p-3 max-h-36 overflow-y-auto leading-relaxed"></div>
-        <div>
-          <label class="block text-xs font-bold text-slate-700 mb-1.5">Lý do gỡ / Nội dung đề nghị sinh viên cập nhật lại (gửi kèm trong Email)</label>
-          <div class="flex flex-wrap gap-1.5 mb-2">
-            <button type="button" onclick="setResResetPreset('Ảnh chụp bị mờ hoặc cắt mất thông tin, vui lòng chụp đầy đủ màn hình Thông tin cư trú trên VNeID.')" class="px-2.5 py-1 text-[11px] bg-slate-100 hover:bg-slate-200 rounded-lg font-medium">Ảnh mờ / bị cắt</button>
-            <button type="button" onclick="setResResetPreset('Ảnh tải lên chưa hiển thị mục Nơi thường trú và Ngày hết hạn tạm trú, vui lòng chụp đầy đủ và gửi lại.')" class="px-2.5 py-1 text-[11px] bg-slate-100 hover:bg-slate-200 rounded-lg font-medium">Thiếu Nơi thường trú</button>
-            <button type="button" onclick="setResResetPreset('Thông tin phòng tạm trú chưa khớp phòng ở hiện tại, vui lòng kiểm tra và cập nhật lại.')" class="px-2.5 py-1 text-[11px] bg-slate-100 hover:bg-slate-200 rounded-lg font-medium">Sai phòng ở</button>
-            <button type="button" onclick="setResResetPreset('Thông tin khai báo chưa khớp với ảnh chụp VNeID, đề nghị bạn kiểm tra và tải ảnh cập nhật lại chính xác.')" class="px-2.5 py-1 text-[11px] bg-slate-100 hover:bg-slate-200 rounded-lg font-medium">Khai báo chưa khớp ảnh</button>
-          </div>
-          <textarea id="resResetReasonInput" rows="3" placeholder="Nhập lời nhắn đề nghị cập nhật lại gửi qua Email cho các sinh viên được chọn..."
-            class="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-amber-500 outline-none"></textarea>
-        </div>
-        <label class="flex items-start gap-2.5 text-xs text-slate-700 bg-slate-50 border border-slate-200 p-3 rounded-xl cursor-pointer font-semibold">
-          <input id="resResetSendMailChk" type="checkbox" checked class="mt-0.5" />
-          <span>Đồng thời gửi Email <b>Đề nghị cập nhật lại</b> (kèm đường link <b>tamtru.ktxhcmue.com</b> cho các sinh viên có Email)</span>
-        </label>
-      </div>
-      <div class="px-5 py-3.5 bg-slate-50 border-t flex justify-end gap-2">
-        <button type="button" onclick="closeModal('resResetModal')" class="px-4 py-2 text-xs font-semibold bg-white border rounded-xl">Hủy</button>
-        <button type="button" onclick="confirmResetResidenceReport()" class="px-4 py-2 text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white rounded-xl shadow-sm">Xác nhận gỡ &amp; gửi yêu cầu</button>
       </div>
     </div>
   </div>
