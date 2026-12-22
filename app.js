@@ -1021,6 +1021,92 @@
       setTimeout(() => el.remove(), 4500);
     }
 
+    // =========================================================================
+    // HÀNG ĐỢI LƯU NGẦM (OPTIMISTIC UI + BACKGROUND FIFO QUEUE)
+    // Cho phép báo thành công tức thì và thao tác tiếp trong khi hệ thống tự đồng bộ ngầm
+    // =========================================================================
+    const BG_TASK_QUEUE = {
+      items: [],
+      running: false,
+      activeLabel: '',
+      hideTimer: null
+    };
+
+    function getBgSyncBadgeEl() {
+      let el = document.getElementById('bgSyncStatusPill');
+      if (!el) {
+        el = document.createElement('div');
+        el.id = 'bgSyncStatusPill';
+        el.className = 'hidden fixed bottom-4 left-4 z-[95] pointer-events-none flex items-center gap-2.5 px-4 py-2.5 rounded-2xl shadow-xl border text-xs font-bold transition-all';
+        document.body.appendChild(el);
+      }
+      return el;
+    }
+
+    function updateBgSyncBadge(state = 'syncing', customText = '') {
+      const el = getBgSyncBadgeEl();
+      if (BG_TASK_QUEUE.hideTimer) {
+        clearTimeout(BG_TASK_QUEUE.hideTimer);
+        BG_TASK_QUEUE.hideTimer = null;
+      }
+      const pendingTotal = BG_TASK_QUEUE.items.length + (BG_TASK_QUEUE.running ? 1 : 0);
+      if (state === 'syncing' && pendingTotal > 0) {
+        el.className = 'fixed bottom-4 left-4 z-[95] pointer-events-none flex items-center gap-2.5 px-4 py-2.5 rounded-2xl shadow-xl border bg-slate-900/95 text-white border-slate-700 text-xs font-bold transition-all';
+        const label = customText || BG_TASK_QUEUE.activeLabel || 'Đang lưu dữ liệu';
+        el.innerHTML = `<span class="inline-block w-3.5 h-3.5 border-2 border-blue-400 border-t-transparent rounded-full animate-spin"></span><span>Đang lưu ngầm (${pendingTotal}): ${esc(label)}</span>`;
+      } else if (state === 'done') {
+        el.className = 'fixed bottom-4 left-4 z-[95] pointer-events-none flex items-center gap-2 px-4 py-2.5 rounded-2xl shadow-xl border bg-emerald-600 text-white border-emerald-500 text-xs font-bold transition-all';
+        el.innerHTML = `<span>✓</span><span>${esc(customText || 'Đã đồng bộ xong toàn bộ tác vụ ngầm')}</span>`;
+        BG_TASK_QUEUE.hideTimer = setTimeout(() => { el.classList.add('hidden'); }, 2200);
+      } else if (state === 'error') {
+        el.className = 'fixed bottom-4 left-4 z-[95] pointer-events-none flex items-center gap-2 px-4 py-2.5 rounded-2xl shadow-xl border bg-rose-600 text-white border-rose-500 text-xs font-bold transition-all';
+        el.innerHTML = `<span>!</span><span>${esc(customText || 'Có tác vụ lưu ngầm bị lỗi — đã hoàn tác')}</span>`;
+        BG_TASK_QUEUE.hideTimer = setTimeout(() => { el.classList.add('hidden'); }, 4000);
+      } else {
+        el.classList.add('hidden');
+      }
+    }
+
+    async function drainBgTaskQueue_() {
+      if (BG_TASK_QUEUE.running) return;
+      BG_TASK_QUEUE.running = true;
+      let hadError = false;
+      while (BG_TASK_QUEUE.items.length > 0) {
+        const task = BG_TASK_QUEUE.items.shift();
+        BG_TASK_QUEUE.activeLabel = task.label || 'Đang lưu';
+        updateBgSyncBadge('syncing', BG_TASK_QUEUE.activeLabel);
+        try {
+          const res = await task.fn();
+          if (typeof task.onSuccess === 'function') {
+            try { task.onSuccess(res); } catch (e) {}
+          }
+        } catch (err) {
+          hadError = true;
+          if (typeof task.onError === 'function') {
+            try { task.onError(err); } catch (e) {}
+          }
+          toast(`Lỗi lưu ngầm (${task.label || 'Tác vụ'}): ${err && err.message ? err.message : err}`, 'error');
+        }
+      }
+      BG_TASK_QUEUE.running = false;
+      BG_TASK_QUEUE.activeLabel = '';
+      updateBgSyncBadge(hadError ? 'error' : 'done');
+    }
+
+    function enqueueBgTask({ label, fn, onSuccess, onError, optimisticToast }) {
+      if (optimisticToast) toast(optimisticToast, 'success');
+      BG_TASK_QUEUE.items.push({ label, fn, onSuccess, onError });
+      updateBgSyncBadge('syncing', BG_TASK_QUEUE.activeLabel || label);
+      drainBgTaskQueue_();
+    }
+
+    window.addEventListener('beforeunload', (e) => {
+      if (BG_TASK_QUEUE.running || BG_TASK_QUEUE.items.length > 0) {
+        e.preventDefault();
+        e.returnValue = 'Hệ thống đang lưu ngầm dữ liệu. Bạn có chắc muốn rời trang?';
+      }
+    });
+
     function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
     function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
     function esc(s) {
@@ -2419,17 +2505,24 @@
       if (ids.length === 0) { toast('Vui lòng tích chọn ít nhất 1 hồ sơ chưa ký để xóa.', 'warn'); return; }
       const ok = await uiConfirm(`Xác nhận XÓA HÀNG LOẠT ${ids.length} hồ sơ đã chọn? (Hệ thống chỉ xóa các hồ sơ đang ở trạng thái Chưa ký)`, 'Xóa hàng loạt hồ sơ chưa ký', 'Xóa ngay', true);
       if (!ok) return;
-      try {
-        showLoading('Đang xóa hàng loạt hồ sơ chưa ký...');
-        const res = await runGAS('apiBatchDeleteRegistrations', STATE.token, ids);
-        const delSet = new Set(ids);
-        STATE.allRegistrations = (STATE.allRegistrations || []).filter(r => !(delSet.has(r.RegId) && isRegUnsignedClient(r)));
-        recomputeBatchStatsFromLocalRegs();
-        applyLocalRegistrationsFilterAndRender();
-        renderBatchesList();
-        toast(res.message);
-        loadStudents();
-      } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+      const prevRegs = [...(STATE.allRegistrations || [])];
+      const delSet = new Set(ids);
+      STATE.allRegistrations = prevRegs.filter(r => !(delSet.has(r.RegId) && isRegUnsignedClient(r)));
+      recomputeBatchStatsFromLocalRegs();
+      applyLocalRegistrationsFilterAndRender();
+      renderBatchesList();
+      enqueueBgTask({
+        label: `Xóa ${ids.length} hồ sơ chưa ký`,
+        optimisticToast: `Đã xóa ${ids.length} hồ sơ chọn — đang đồng bộ ngầm.`,
+        fn: () => runGAS('apiBatchDeleteRegistrations', STATE.token, ids),
+        onSuccess: () => { loadStudents(true); },
+        onError: () => {
+          STATE.allRegistrations = prevRegs;
+          recomputeBatchStatsFromLocalRegs();
+          applyLocalRegistrationsFilterAndRender();
+          renderBatchesList();
+        }
+      });
     }
 
     async function refreshDataSvSyncStatusUI() {
@@ -2821,15 +2914,21 @@
 
     function toggleAllRegCheckboxes(checked) { document.querySelectorAll('.reg-chk').forEach(c => c.checked = checked); }
     async function verifyOneReg(regId, decision) {
-      try {
-        showLoading('Đang duyệt hồ sơ...');
-        const res = await runGAS('apiVerifyRegistration', STATE.token, { regId, decision, staffNote: '' });
-        const hit = (STATE.allRegistrations || []).find(x => x.RegId === regId);
-        if (hit) hit.Status = decision;
-        recomputeBatchStatsFromLocalRegs();
-        applyLocalRegistrationsFilterAndRender();
-        toast(res.message);
-      } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+      const hit = (STATE.allRegistrations || []).find(x => x.RegId === regId);
+      const prevStatus = hit ? hit.Status : null;
+      if (hit) hit.Status = decision;
+      recomputeBatchStatsFromLocalRegs();
+      applyLocalRegistrationsFilterAndRender();
+      enqueueBgTask({
+        label: `Duyệt hồ sơ ${hit ? hit.FullName : regId}`,
+        optimisticToast: decision === 'DU_HO_SO' ? 'Đã tích duyệt ĐỦ HỒ SƠ — đang lưu ngầm.' : 'Đã cập nhật trạng thái — đang lưu ngầm.',
+        fn: () => runGAS('apiVerifyRegistration', STATE.token, { regId, decision, staffNote: '' }),
+        onError: () => {
+          if (hit && prevStatus !== null) hit.Status = prevStatus;
+          recomputeBatchStatsFromLocalRegs();
+          applyLocalRegistrationsFilterAndRender();
+        }
+      });
     }
     function openReturnModal(regId) {
       const r = (STATE.allRegistrations || STATE.registrations).find(x => x.RegId === regId); if (!r) return;
@@ -2843,27 +2942,35 @@
       const regId = document.getElementById('returnRegId').value;
       const staffNote = document.getElementById('returnReasonInput').value.trim();
       if (!staffNote) { toast('Vui lòng nhập ghi chú hướng dẫn làm lại.', 'warn'); return; }
-      try {
-        showLoading('Đang trả hồ sơ...');
-        const res = await runGAS('apiVerifyRegistration', STATE.token, { regId, decision: 'YEU_CAU_BO_SUNG', staffNote });
-        const hit = (STATE.allRegistrations || []).find(x => x.RegId === regId);
-        if (hit) { hit.Status = 'YEU_CAU_BO_SUNG'; hit.StaffNote = staffNote; }
-        recomputeBatchStatsFromLocalRegs();
-        closeModal('returnModal');
-        applyLocalRegistrationsFilterAndRender();
-        toast(res.message);
-      } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+      const hit = (STATE.allRegistrations || []).find(x => x.RegId === regId);
+      const prevStatus = hit ? hit.Status : null;
+      const prevNote = hit ? hit.StaffNote : '';
+      if (hit) { hit.Status = 'YEU_CAU_BO_SUNG'; hit.StaffNote = staffNote; }
+      recomputeBatchStatsFromLocalRegs();
+      closeModal('returnModal');
+      applyLocalRegistrationsFilterAndRender();
+      enqueueBgTask({
+        label: `Trả hồ sơ ${hit ? hit.FullName : regId}`,
+        optimisticToast: 'Đã trả hồ sơ yêu cầu làm lại — đang lưu & gửi email ngầm.',
+        fn: () => runGAS('apiVerifyRegistration', STATE.token, { regId, decision: 'YEU_CAU_BO_SUNG', staffNote }),
+        onError: () => {
+          if (hit && prevStatus !== null) { hit.Status = prevStatus; hit.StaffNote = prevNote; }
+          recomputeBatchStatsFromLocalRegs();
+          applyLocalRegistrationsFilterAndRender();
+        }
+      });
     }
 
     async function sendReminderOneUI(regId, email) {
       if (!email) { toast('Sinh viên này chưa có địa chỉ Email trong hồ sơ.', 'warn'); return; }
       const note = await uiPrompt('Nhập lời nhắn thêm gửi kèm email nhắc ký (có thể để trống):', '', 'Gửi Email nhắc ký tới ' + email, 'Lời nhắn tùy chọn...');
       if (note === null) return;
-      try {
-        showLoading('Đang gửi email nhắc ký tới ' + email + '...');
-        const res = await runGAS('apiSendReminderEmails', STATE.token, [regId], note);
-        toast(res.message);
-      } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+      enqueueBgTask({
+        label: `Gửi nhắc ký ${email}`,
+        optimisticToast: `Đã xếp hàng gửi email nhắc ký tới ${email} (chạy ngầm).`,
+        fn: () => runGAS('apiSendReminderEmails', STATE.token, [regId], note),
+        onSuccess: (res) => { if (res && res.message) toast(res.message); }
+      });
     }
 
     async function sendReminderSelectedUI() {
@@ -2871,35 +2978,44 @@
       if (ids.length === 0) { toast('Vui lòng tích chọn ít nhất 1 hồ sơ.', 'warn'); return; }
       const note = await uiPrompt(`Gửi email nhắc ký cho ${ids.length} hồ sơ đã chọn. Nhập lời nhắn thêm (nếu có):`, '', 'Gửi Email nhắc ký hàng loạt', 'Lời nhắn tùy chọn...');
       if (note === null) return;
-      try {
-        showLoading('Đang gửi email nhắc ký hàng loạt...');
-        const res = await runGAS('apiSendReminderEmails', STATE.token, ids, note);
-        toast(res.message);
-      } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+      enqueueBgTask({
+        label: `Nhắc ký ${ids.length} hồ sơ`,
+        optimisticToast: `Đang gửi email nhắc ký ngầm cho ${ids.length} hồ sơ...`,
+        fn: () => runGAS('apiSendReminderEmails', STATE.token, ids, note),
+        onSuccess: (res) => { if (res && res.message) toast(res.message); }
+      });
     }
 
     async function sendBatchReminderUI(batchId, batchName) {
       const note = await uiPrompt(`Gửi email nhắc ký cho TẤT CẢ sinh viên chưa ký trong "${batchName}". Nhập lời nhắn thêm (nếu có):`, '', 'Nhắc ký cả đợt hồ sơ', 'Lời nhắn tùy chọn...');
       if (note === null) return;
-      try {
-        showLoading('Đang gửi email nhắc ký cả đợt...');
-        const res = await runGAS('apiSendBatchReminderEmails', STATE.token, batchId, note);
-        toast(res.message);
-      } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+      enqueueBgTask({
+        label: `Nhắc ký đợt ${batchName}`,
+        optimisticToast: `Đang gửi email nhắc ký ngầm cho cả đợt "${batchName}"...`,
+        fn: () => runGAS('apiSendBatchReminderEmails', STATE.token, batchId, note),
+        onSuccess: (res) => { if (res && res.message) toast(res.message); }
+      });
     }
 
     async function deleteOneRegUI(regId, fullName) {
       const ok = await uiConfirm('Xác nhận XÓA hồ sơ của sinh viên "' + fullName + '"? Sau khi xóa bạn có thể tạo lại hồ sơ mới cho sinh viên này.', 'Xóa hồ sơ tạm trú', 'Xóa hồ sơ', true);
       if (!ok) return;
-      try {
-        showLoading('Đang xóa hồ sơ...');
-        const res = await runGAS('apiDeleteRegistration', STATE.token, regId);
-        STATE.allRegistrations = (STATE.allRegistrations || []).filter(r => r.RegId !== regId);
-        recomputeBatchStatsFromLocalRegs();
-        applyLocalRegistrationsFilterAndRender();
-        renderBatchesList();
-        toast(res.message);
-      } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+      const prevRegs = [...(STATE.allRegistrations || [])];
+      STATE.allRegistrations = prevRegs.filter(r => r.RegId !== regId);
+      recomputeBatchStatsFromLocalRegs();
+      applyLocalRegistrationsFilterAndRender();
+      renderBatchesList();
+      enqueueBgTask({
+        label: `Xóa hồ sơ ${fullName}`,
+        optimisticToast: `Đã xóa hồ sơ ${fullName} — đang lưu ngầm.`,
+        fn: () => runGAS('apiDeleteRegistration', STATE.token, regId),
+        onError: () => {
+          STATE.allRegistrations = prevRegs;
+          recomputeBatchStatsFromLocalRegs();
+          applyLocalRegistrationsFilterAndRender();
+          renderBatchesList();
+        }
+      });
     }
 
     async function batchVerifySelected(decision) {
@@ -2907,15 +3023,28 @@
       if (ids.length === 0) { toast('Vui lòng tích chọn ít nhất 1 hồ sơ.', 'warn'); return; }
       const ok = await uiConfirm(`Xác nhận tích ĐỦ HỒ SƠ cho ${ids.length} hồ sơ đã chọn?`, 'Duyệt hàng loạt', 'Tích ĐỦ HỒ SƠ');
       if (!ok) return;
-      try {
-        showLoading('Đang tích đủ hồ sơ hàng loạt...');
-        const res = await runGAS('apiBatchVerifyRegistrations', STATE.token, ids, decision, '');
-        const idSet = new Set(ids);
-        (STATE.allRegistrations || []).forEach(r => { if (idSet.has(r.RegId)) r.Status = decision; });
-        recomputeBatchStatsFromLocalRegs();
-        applyLocalRegistrationsFilterAndRender();
-        toast(res.message);
-      } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+      const idSet = new Set(ids);
+      const prevMap = {};
+      (STATE.allRegistrations || []).forEach(r => {
+        if (idSet.has(r.RegId)) {
+          prevMap[r.RegId] = r.Status;
+          r.Status = decision;
+        }
+      });
+      recomputeBatchStatsFromLocalRegs();
+      applyLocalRegistrationsFilterAndRender();
+      enqueueBgTask({
+        label: `Duyệt hàng loạt ${ids.length} hồ sơ`,
+        optimisticToast: `Đã tích ĐỦ HỒ SƠ cho ${ids.length} hồ sơ — đang lưu & gửi email ngầm.`,
+        fn: () => runGAS('apiBatchVerifyRegistrations', STATE.token, ids, decision, ''),
+        onError: () => {
+          (STATE.allRegistrations || []).forEach(r => {
+            if (prevMap[r.RegId] !== undefined) r.Status = prevMap[r.RegId];
+          });
+          recomputeBatchStatsFromLocalRegs();
+          applyLocalRegistrationsFilterAndRender();
+        }
+      });
     }
 
     // =========================================================================
@@ -3375,24 +3504,32 @@
         payload.excelRows = STATE.batchExcelRows;
       }
 
-      try {
-        showLoading('Đang tạo đợt hồ sơ tạm trú & gửi Email...');
-        const res = await runGAS('apiCreateBatch', STATE.token, payload);
-        toast(res.message);
-        document.getElementById('newBatchName').value = '';
-        document.getElementById('newBatchNote').value = '';
-        STATE.selectedStudentIds.clear();
-        STATE.selectedRoomNames.clear();
-        STATE.pastedMatchedMssv = [];
-        STATE.batchExcelRows = [];
-        document.getElementById('pasteMssvInput').value = '';
-        document.getElementById('pasteMssvPreviewBody').innerHTML = '';
-        document.getElementById('btnCreateFromPaste').disabled = true;
-        document.getElementById('batchExcelInput').value = '';
-        document.getElementById('batchExcelPreviewWrap').classList.add('hidden');
-        document.getElementById('btnCreateFromExcel').disabled = true;
-        loadStudents(); loadRooms(); loadBatches();
-      } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+      const payloadCopy = JSON.parse(JSON.stringify(payload));
+      document.getElementById('newBatchName').value = '';
+      document.getElementById('newBatchNote').value = '';
+      STATE.selectedStudentIds.clear();
+      STATE.selectedRoomNames.clear();
+      STATE.pastedMatchedMssv = [];
+      STATE.batchExcelRows = [];
+      document.getElementById('pasteMssvInput').value = '';
+      document.getElementById('pasteMssvPreviewBody').innerHTML = '';
+      document.getElementById('btnCreateFromPaste').disabled = true;
+      document.getElementById('batchExcelInput').value = '';
+      document.getElementById('batchExcelPreviewWrap').classList.add('hidden');
+      document.getElementById('btnCreateFromExcel').disabled = true;
+
+      enqueueBgTask({
+        label: `Tạo đợt hồ sơ ${batchName || mode}`,
+        optimisticToast: 'Đã tiếp nhận tạo đợt hồ sơ — hệ thống đang tạo & gửi email ngầm, bạn có thể làm việc khác.',
+        fn: () => runGAS('apiCreateBatch', STATE.token, payloadCopy),
+        onSuccess: (res) => {
+          if (res && res.message) toast(res.message);
+          invalidateCache('allRegistrations');
+          loadBatches(true);
+          loadStudents(true);
+          loadRooms(true);
+        }
+      });
     }
 
     function syncFilterRegBatchSelect() {
@@ -3681,11 +3818,23 @@
         HeadTempResExpiry: document.getElementById('rmFormHeadExpiry').value.trim(),
         Note: document.getElementById('rmFormNote').value.trim()
       };
-      try {
-        showLoading('Đang lưu phòng & chủ hộ...');
-        const res = await runGAS('apiSaveRoom', STATE.token, payload);
-        toast(res.message); closeModal('roomModal'); loadRooms(); loadStudents();
-      } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+      closeModal('roomModal');
+      const prevRooms = JSON.parse(JSON.stringify(STATE.rooms || []));
+      if (payload.RoomId) {
+        const rmHit = (STATE.rooms || []).find(r => r.RoomId === payload.RoomId);
+        if (rmHit) Object.assign(rmHit, payload);
+        if (typeof renderRoomsTable === 'function') renderRoomsTable();
+      }
+      enqueueBgTask({
+        label: `Lưu phòng ${payload.RoomName}`,
+        optimisticToast: `Đã lưu phòng ${payload.RoomName} — đang đồng bộ ngầm.`,
+        fn: () => runGAS('apiSaveRoom', STATE.token, payload),
+        onSuccess: () => { loadRooms(true); loadStudents(true); },
+        onError: () => {
+          STATE.rooms = prevRooms;
+          if (typeof renderRoomsTable === 'function') renderRoomsTable();
+        }
+      });
     }
 
     async function deleteRoom(roomId) {
@@ -3848,15 +3997,26 @@
       const ids = Array.from(document.querySelectorAll('.stu-tbl-chk:checked')).map(c => c.value);
       if (ids.length === 0) { toast('Vui lòng tích chọn ít nhất 1 sinh viên.', 'warn'); return; }
       const st = document.getElementById('stuBulkStatusSelect').value;
-      try {
-        showLoading('Đang cập nhật trạng thái tạm trú...');
-        const res = await runGAS('apiBatchUpdateStudentTempResStatus', STATE.token, ids, st);
-        const idSet = new Set(ids);
-        (STATE.students || []).forEach(s => { if (idSet.has(s.StudentId)) s.TempResStatus = st; });
-        (STATE.adminResidenceItems || []).forEach(it => { if (idSet.has(it.StudentId)) it.DataSvTempStatus = st; });
-        renderStudentsTable();
-        toast(res.message);
-      } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+      const idSet = new Set(ids);
+      const prevStuMap = {};
+      const prevResMap = {};
+      (STATE.students || []).forEach(s => {
+        if (idSet.has(s.StudentId)) { prevStuMap[s.StudentId] = s.TempResStatus; s.TempResStatus = st; }
+      });
+      (STATE.adminResidenceItems || []).forEach(it => {
+        if (idSet.has(it.StudentId)) { prevResMap[it.StudentId] = it.DataSvTempStatus; it.DataSvTempStatus = st; }
+      });
+      renderStudentsTable();
+      enqueueBgTask({
+        label: `Cập nhật trạng thái ${ids.length} SV`,
+        optimisticToast: `Đã cập nhật trạng thái tạm trú cho ${ids.length} SV — đang lưu ngầm.`,
+        fn: () => runGAS('apiBatchUpdateStudentTempResStatus', STATE.token, ids, st),
+        onError: () => {
+          (STATE.students || []).forEach(s => { if (prevStuMap[s.StudentId] !== undefined) s.TempResStatus = prevStuMap[s.StudentId]; });
+          (STATE.adminResidenceItems || []).forEach(it => { if (prevResMap[it.StudentId] !== undefined) it.DataSvTempStatus = prevResMap[it.StudentId]; });
+          renderStudentsTable();
+        }
+      });
     }
 
     function previewStudentTempExpiry() {
@@ -3908,34 +4068,43 @@
         TempResStatus: document.getElementById('stuFormTempStatus').value,
         Note: document.getElementById('stuFormNote').value.trim()
       };
-      try {
-        showLoading('Đang lưu sinh viên...');
-        const res = await runGAS('apiSaveStudent', STATE.token, payload);
-        closeModal('studentModal');
-        if (payload.StudentId) {
-          const hit = (STATE.students || []).find(x => x.StudentId === payload.StudentId);
-          if (hit) Object.assign(hit, payload);
-          const resHit = (STATE.adminResidenceItems || []).find(x => x.StudentId === payload.StudentId);
-          if (resHit) {
-            resHit.Mssv = payload.Mssv;
-            resHit.FullName = payload.FullName;
-            resHit.Dob = payload.Dob;
-            resHit.Gender = payload.Gender;
-            resHit.Cccd = payload.Cccd;
-            resHit.Phone = payload.Phone;
-            resHit.Email = payload.Email;
-            resHit.CurrentRoom = payload.Room;
-            resHit.RoomBlock = extractClientRoomBlock(payload.Room || resHit.DetectedRoom);
-            resHit.RoomMismatch = Boolean(resHit.HasTempRes === 'DA_CO' && resHit.DetectedRoom && payload.Room && resHit.DetectedRoom.toUpperCase() !== payload.Room.toUpperCase());
-            resHit.DataSvTempStatus = payload.TempResStatus || '';
+      closeModal('studentModal');
+      const hit = payload.StudentId ? (STATE.students || []).find(x => x.StudentId === payload.StudentId) : null;
+      const resHit = payload.StudentId ? (STATE.adminResidenceItems || []).find(x => x.StudentId === payload.StudentId) : null;
+      const prevStuSnap = hit ? Object.assign({}, hit) : null;
+      const prevResSnap = resHit ? Object.assign({}, resHit) : null;
+      if (hit) Object.assign(hit, payload);
+      if (resHit) {
+        resHit.Mssv = payload.Mssv;
+        resHit.FullName = payload.FullName;
+        resHit.Dob = payload.Dob;
+        resHit.Gender = payload.Gender;
+        resHit.Cccd = payload.Cccd;
+        resHit.Phone = payload.Phone;
+        resHit.Email = payload.Email;
+        resHit.CurrentRoom = payload.Room;
+        resHit.RoomBlock = extractClientRoomBlock(payload.Room || resHit.DetectedRoom);
+        resHit.RoomMismatch = Boolean(resHit.HasTempRes === 'DA_CO' && resHit.DetectedRoom && payload.Room && resHit.DetectedRoom.toUpperCase() !== payload.Room.toUpperCase());
+        resHit.DataSvTempStatus = payload.TempResStatus || '';
+      }
+      if (payload.StudentId) renderStudentsTable();
+
+      enqueueBgTask({
+        label: `Lưu SV ${payload.FullName || payload.Mssv}`,
+        optimisticToast: `Đã lưu thông tin ${payload.FullName || 'sinh viên'} — đang đồng bộ ngầm.`,
+        fn: () => runGAS('apiSaveStudent', STATE.token, payload),
+        onSuccess: () => {
+          if (!payload.StudentId) {
+            loadStudents(true);
+            invalidateCache('adminResidenceOverview');
           }
+        },
+        onError: () => {
+          if (hit && prevStuSnap) Object.assign(hit, prevStuSnap);
+          if (resHit && prevResSnap) Object.assign(resHit, prevResSnap);
           renderStudentsTable();
-        } else {
-          loadStudents(true);
-          invalidateCache('adminResidenceOverview');
         }
-        toast(res.message);
-      } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+      });
     }
 
     async function deleteStudent(id) {
@@ -4114,21 +4283,23 @@
         toast('Vui lòng nhập địa chỉ Email hợp lệ để nhận mã xác thực OTP khi đăng nhập.', 'warn');
         return;
       }
-      try {
-        showLoading('Hệ thống đang lưu tài khoản & Email nhận OTP...');
-        const res = await runGAS('apiSaveUser', STATE.token, {
-          Username: username,
-          FullName: fullName,
-          Email: email,
-          Role: role,
-          Password: password
-        });
-        toast(res.message); closeModal('userModal'); loadUsers(true);
-      } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+      closeModal('userModal');
+      enqueueBgTask({
+        label: `Lưu tài khoản ${username}`,
+        optimisticToast: `Đã lưu tài khoản ${username} — đang đồng bộ ngầm.`,
+        fn: () => runGAS('apiSaveUser', STATE.token, {
+          Username: username, FullName: fullName, Email: email, Role: role, Password: password
+        }),
+        onSuccess: () => { loadUsers(true); }
+      });
     }
     async function toggleUserStatus(username) {
-      try { showLoading('Đang cập nhật...'); const res = await runGAS('apiToggleUserStatus', STATE.token, username); toast(res.message); loadUsers(); }
-      catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+      enqueueBgTask({
+        label: `Cập nhật trạng thái ${username}`,
+        optimisticToast: `Đã cập nhật tài khoản ${username} — đang lưu ngầm.`,
+        fn: () => runGAS('apiToggleUserStatus', STATE.token, username),
+        onSuccess: () => { loadUsers(true); }
+      });
     }
     async function resetUserPwd(username) {
       const pwd = await uiPrompt('Nhập mật khẩu mới cho tài khoản nội bộ "' + username + '" (tối thiểu 8 ký tự):', '', 'Đặt lại mật khẩu bảo mật', 'Mật khẩu mới >= 8 ký tự');
@@ -4197,7 +4368,6 @@
 
     async function saveSystemConfig() {
       try {
-        showLoading('Đang lưu cài đặt...');
         const payload = {
           APP_TITLE: document.getElementById('cfgAppTitle').value.trim(),
           TEN_DON_VI: document.getElementById('cfgTenDonVi').value.trim(),
@@ -4230,12 +4400,26 @@
         if (STATE.pendingBqlSigBase64) payload.BQL_SIGNATURE_BASE64 = STATE.pendingBqlSigBase64;
         else if (STATE.clearBqlSigFlag) payload.CLEAR_BQL_SIGNATURE = true;
 
-        const res = await runGAS('apiSaveConfig', STATE.token, payload);
-        STATE.config = res.config || STATE.config;
+        const prevCfg = Object.assign({}, STATE.config || {});
+        STATE.config = Object.assign({}, STATE.config || {}, payload);
         STATE.pendingBqlSigBase64 = ''; STATE.clearBqlSigFlag = false;
         applyBrandingFromConfig(STATE.config);
-        toast(res.message);
-      } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+        enqueueBgTask({
+          label: 'Lưu cài đặt hệ thống',
+          optimisticToast: 'Đã áp dụng cài đặt — đang lưu ngầm lên máy chủ.',
+          fn: () => runGAS('apiSaveConfig', STATE.token, payload),
+          onSuccess: (res) => {
+            if (res && res.config) {
+              STATE.config = res.config;
+              applyBrandingFromConfig(STATE.config);
+            }
+          },
+          onError: () => {
+            STATE.config = prevCfg;
+            applyBrandingFromConfig(STATE.config);
+          }
+        });
+      } catch (err) { toast(err.message, 'error'); }
     }
 
     function renderLogsTable(logs) {
@@ -7129,67 +7313,64 @@
       const permanentAddress = cleanPermanentAddressResult_(document.getElementById('resModalPermanentAddress').value);
       const syncToStudent = document.getElementById('resModalSyncStu').checked;
 
-      try {
-        showLoading('Hệ thống đang lưu cập nhật & phê duyệt hồ sơ...');
-        const res = await runGAS('apiAdminUpdateResidenceReport', STATE.token, {
-          studentId, currentRoom, hasTempRes, detectedRoom, detectedExpiry, permanentAddress, syncToStudent
-        });
+      const it = (STATE.adminResidenceItems || []).find(x => x.StudentId === studentId);
+      const stu = (STATE.students || []).find(s => s.StudentId === studentId);
+      const prevItSnap = it ? Object.assign({}, it) : null;
+      const prevStuSnap = stu ? Object.assign({}, stu) : null;
+      const nowStr = new Date().toLocaleString('vi-VN');
 
-        // Cập nhật tức thì 0ms ngay trên RAM (không cần chờ tải lại toàn bộ bảng từ Google Sheets!)
-        const it = (STATE.adminResidenceItems || []).find(x => x.StudentId === studentId);
-        if (it) {
-          const nextCurRoom = (res.updated && res.updated.CurrentRoom) ? res.updated.CurrentRoom : (currentRoom || it.CurrentRoom);
-          const nextDetRoom = (res.updated && res.updated.DetectedRoom !== undefined) ? res.updated.DetectedRoom : detectedRoom;
-          const nextExp = (res.updated && res.updated.DetectedExpiry !== undefined) ? res.updated.DetectedExpiry : detectedExpiry;
-          const nextPerm = (res.updated && res.updated.PermanentAddress !== undefined) ? res.updated.PermanentAddress : permanentAddress;
-          it.IsUpdated = true;
-          it.CurrentRoom = nextCurRoom;
-          it.HasTempRes = hasTempRes;
-          it.DetectedRoom = nextDetRoom;
-          it.DetectedExpiry = nextExp;
-          it.PermanentAddress = cleanPermanentAddressResult_(nextPerm);
-          it.RoomBlock = extractClientRoomBlock(nextCurRoom || nextDetRoom);
-          it.ExpiryState = computeClientExpiryState(hasTempRes, nextExp);
-          it.RoomMismatch = Boolean(hasTempRes === 'DA_CO' && nextDetRoom && nextCurRoom && nextDetRoom.toUpperCase() !== nextCurRoom.toUpperCase());
-          it.UpdatedAt = (res.updated && res.updated.UpdatedAt) || new Date().toLocaleString('vi-VN');
+      if (it) {
+        const nextCurRoom = currentRoom || it.CurrentRoom;
+        it.IsUpdated = true;
+        it.CurrentRoom = nextCurRoom;
+        it.HasTempRes = hasTempRes;
+        it.DetectedRoom = detectedRoom;
+        it.DetectedExpiry = detectedExpiry;
+        it.PermanentAddress = cleanPermanentAddressResult_(permanentAddress);
+        it.RoomBlock = extractClientRoomBlock(nextCurRoom || detectedRoom);
+        it.ExpiryState = computeClientExpiryState(hasTempRes, detectedExpiry);
+        it.RoomMismatch = Boolean(hasTempRes === 'DA_CO' && detectedRoom && nextCurRoom && detectedRoom.toUpperCase() !== nextCurRoom.toUpperCase());
+        it.UpdatedAt = nowStr;
+        if (syncToStudent) {
+          it.ApprovalStatus = 'DA_DUYET';
+          it.ApprovedAt = nowStr;
+          it.DataSvTempStatus = (hasTempRes === 'DA_CO' && it.ExpiryState !== 'HET_HAN') ? 'Đăng ký tạm trú thành công trước đó' : '';
+          it.DataSvTempExpiry = hasTempRes === 'DA_CO' ? detectedExpiry : '';
+        } else if (!it.ApprovalStatus) {
+          it.ApprovalStatus = 'CHO_DUYET';
+        }
+        if (stu) {
+          stu.Room = nextCurRoom;
           if (syncToStudent) {
-            it.ApprovalStatus = 'DA_DUYET';
-            it.ApprovedAt = (res.updated && res.updated.ApprovedAt) || it.UpdatedAt;
-          } else if (!it.ApprovalStatus) {
-            it.ApprovalStatus = 'CHO_DUYET';
-          }
-          if (res.updated && res.updated.DataSvTempStatus !== undefined) {
-            it.DataSvTempStatus = res.updated.DataSvTempStatus;
-            it.DataSvTempExpiry = res.updated.DataSvTempExpiry || '';
-          } else if (syncToStudent) {
-            it.DataSvTempStatus = (hasTempRes === 'DA_CO' && it.ExpiryState !== 'HET_HAN') ? 'Đăng ký tạm trú thành công trước đó' : '';
-            it.DataSvTempExpiry = hasTempRes === 'DA_CO' ? nextExp : '';
-          }
-          // Đồng bộ tức thì sang STATE.students & STATE.roomList trên RAM để chuyển qua tab Data SV thấy ngay 0ms
-          const stu = (STATE.students || []).find(s => s.StudentId === studentId);
-          if (stu) {
-            stu.Room = nextCurRoom;
-            if (syncToStudent) {
-              stu.TempResStatus = it.DataSvTempStatus;
-              stu.TempResExpiry = it.DataSvTempExpiry;
-            }
-          }
-          if (nextCurRoom && !(STATE.roomList || []).some(r => r.RoomCode === nextCurRoom)) {
-            STATE.roomList.push({ RoomCode: nextCurRoom, Area: 'Dãy ' + extractClientRoomBlock(nextCurRoom), Note: '' });
-            populateAllRoomDropdowns();
+            stu.TempResStatus = it.DataSvTempStatus;
+            stu.TempResExpiry = it.DataSvTempExpiry;
           }
         }
-
-        closeModal('resProofModal');
-        populateResBlockAndRoomDropdowns();
-        renderAdminResidenceStats();
-        renderAdminResidenceTable();
-        toast(res.message);
-      } catch (err) {
-        toast(err.message, 'error');
-      } finally {
-        hideLoading();
+        if (nextCurRoom && !(STATE.roomList || []).some(r => r.RoomCode === nextCurRoom)) {
+          STATE.roomList.push({ RoomCode: nextCurRoom, Area: 'Dãy ' + extractClientRoomBlock(nextCurRoom), Note: '' });
+          populateAllRoomDropdowns();
+        }
       }
+
+      closeModal('resProofModal');
+      populateResBlockAndRoomDropdowns();
+      renderAdminResidenceStats();
+      renderAdminResidenceTable();
+
+      enqueueBgTask({
+        label: `Lưu tạm trú ${it ? it.FullName : studentId}`,
+        optimisticToast: `Đã lưu cập nhật${syncToStudent ? ' & phê duyệt' : ''} — đang đồng bộ ngầm.`,
+        fn: () => runGAS('apiAdminUpdateResidenceReport', STATE.token, {
+          studentId, currentRoom, hasTempRes, detectedRoom, detectedExpiry, permanentAddress, syncToStudent
+        }),
+        onError: () => {
+          if (it && prevItSnap) Object.assign(it, prevItSnap);
+          if (stu && prevStuSnap) Object.assign(stu, prevStuSnap);
+          populateResBlockAndRoomDropdowns();
+          renderAdminResidenceStats();
+          renderAdminResidenceTable();
+        }
+      });
     }
 
     // ----------------- ADMIN DUYỆT LẺ & TÍCH CHỌN DUYỆT HÀNG LOẠT SANG DATA SINH VIÊN -----------------
@@ -7220,26 +7401,31 @@
         toast('Sinh viên này chưa gửi thông tin Tình hình tạm trú.', 'warn');
         return;
       }
-      try {
-        showLoading(`Hệ thống đang duyệt & đồng bộ Data Sinh viên cho ${it.FullName}...`);
-        const res = await runGAS('apiAdminApproveResidenceReports', STATE.token, {
-          studentIds: [studentId]
-        });
-        applyApprovedResidenceItemsToRam(res.updatedItems || [{
-          StudentId: studentId,
-          ApprovalStatus: 'DA_DUYET',
-          ApprovedAt: res.approvedAt,
-          DataSvTempStatus: (it.HasTempRes === 'DA_CO' && it.ExpiryState !== 'HET_HAN') ? 'Đăng ký tạm trú thành công trước đó' : '',
-          DataSvTempExpiry: it.HasTempRes === 'DA_CO' ? (it.DetectedExpiry || '') : ''
-        }], res.approvedAt);
-        renderAdminResidenceStats();
-        renderAdminResidenceTable();
-        toast(res.message || `Đã duyệt & cập nhật Data Sinh viên cho ${it.FullName}!`);
-      } catch (err) {
-        toast(err.message, 'error');
-      } finally {
-        hideLoading();
-      }
+      const prevItSnap = Object.assign({}, it);
+      const stu = (STATE.students || []).find(s => s.StudentId === studentId);
+      const prevStuSnap = stu ? Object.assign({}, stu) : null;
+      const nowStr = new Date().toLocaleString('vi-VN');
+      applyApprovedResidenceItemsToRam([{
+        StudentId: studentId,
+        ApprovalStatus: 'DA_DUYET',
+        ApprovedAt: nowStr,
+        DataSvTempStatus: (it.HasTempRes === 'DA_CO' && it.ExpiryState !== 'HET_HAN') ? 'Đăng ký tạm trú thành công trước đó' : '',
+        DataSvTempExpiry: it.HasTempRes === 'DA_CO' ? (it.DetectedExpiry || '') : ''
+      }], nowStr);
+      renderAdminResidenceStats();
+      renderAdminResidenceTable();
+
+      enqueueBgTask({
+        label: `Duyệt tạm trú ${it.FullName}`,
+        optimisticToast: `Đã duyệt ${it.FullName} — đang đồng bộ ngầm sang Data Sinh viên.`,
+        fn: () => runGAS('apiAdminApproveResidenceReports', STATE.token, { studentIds: [studentId] }),
+        onError: () => {
+          Object.assign(it, prevItSnap);
+          if (stu && prevStuSnap) Object.assign(stu, prevStuSnap);
+          renderAdminResidenceStats();
+          renderAdminResidenceTable();
+        }
+      });
     }
 
     async function batchApproveResidenceReportsUI() {
@@ -7279,25 +7465,40 @@ Sau khi duyệt, hệ thống sẽ đồng bộ kết quả sang bảng Data Sin
       );
       if (!ok) return;
 
-      try {
-        showLoading(`Hệ thống đang duyệt hàng loạt ${targetItems.length} hồ sơ & cập nhật Data Sinh viên...`);
-        const targetIds = targetItems.map(x => x.StudentId);
-        const res = await runGAS('apiAdminApproveResidenceReports', STATE.token, {
-          studentIds: targetIds
-        });
-        applyApprovedResidenceItemsToRam(res.updatedItems || [], res.approvedAt);
-        if (typeof res.remainingQuota === 'number') {
-          STATE.remainingMailQuota = res.remainingQuota;
-          updateAdminResidenceHeaderBadges();
+      const targetIds = targetItems.map(x => x.StudentId);
+      const prevItSnaps = targetItems.map(x => ({ ref: x, snap: Object.assign({}, x) }));
+      const prevStuSnaps = targetIds.map(sid => {
+        const s = (STATE.students || []).find(st => st.StudentId === sid);
+        return s ? { ref: s, snap: Object.assign({}, s) } : null;
+      }).filter(Boolean);
+      const nowStr = new Date().toLocaleString('vi-VN');
+      applyApprovedResidenceItemsToRam(targetItems.map(x => ({
+        StudentId: x.StudentId,
+        ApprovalStatus: 'DA_DUYET',
+        ApprovedAt: nowStr,
+        DataSvTempStatus: (x.HasTempRes === 'DA_CO' && x.ExpiryState !== 'HET_HAN') ? 'Đăng ký tạm trú thành công trước đó' : '',
+        DataSvTempExpiry: x.HasTempRes === 'DA_CO' ? (x.DetectedExpiry || '') : ''
+      })), nowStr);
+      renderAdminResidenceStats();
+      renderAdminResidenceTable();
+
+      enqueueBgTask({
+        label: `Duyệt hàng loạt ${targetItems.length} hồ sơ`,
+        optimisticToast: `Đã duyệt ${targetItems.length} hồ sơ — đang đồng bộ ngầm sang Data Sinh viên.`,
+        fn: () => runGAS('apiAdminApproveResidenceReports', STATE.token, { studentIds: targetIds }),
+        onSuccess: (res) => {
+          if (res && typeof res.remainingQuota === 'number') {
+            STATE.remainingMailQuota = res.remainingQuota;
+            updateAdminResidenceHeaderBadges();
+          }
+        },
+        onError: () => {
+          prevItSnaps.forEach(p => Object.assign(p.ref, p.snap));
+          prevStuSnaps.forEach(p => Object.assign(p.ref, p.snap));
+          renderAdminResidenceStats();
+          renderAdminResidenceTable();
         }
-        renderAdminResidenceStats();
-        renderAdminResidenceTable();
-        toast(res.message);
-      } catch (err) {
-        toast(err.message, 'error');
-      } finally {
-        hideLoading();
-      }
+      });
     }
 
     // ----------------- ADMIN GỠ LÀM LẠI (LẺ / TÍCH CHỌN HÀNG LOẠT) & GỬI MAIL ĐỀ NGHỊ CẬP NHẬT LẠI -----------------
@@ -7925,24 +8126,40 @@ Hệ thống sẽ đồng bộ kết quả sang bảng Data Sinh viên (không g
         `Duyệt ${pendingInRoom.length} hồ sơ`
       );
       if (!ok) return;
-      try {
-        showLoading(`Hệ thống đang phê duyệt ${pendingInRoom.length} hồ sơ Phòng tạm trú ${normCode}...`);
-        const res = await runGAS('apiAdminApproveResidenceReports', STATE.token, {
-          studentIds: pendingInRoom.map(x => x.StudentId)
-        });
-        applyApprovedResidenceItemsToRam(res.updatedItems || [], res.approvedAt);
-        if (typeof res.remainingQuota === 'number') {
-          STATE.remainingMailQuota = res.remainingQuota;
-          updateAdminResidenceHeaderBadges();
+      const targetIds = pendingInRoom.map(x => x.StudentId);
+      const prevItSnaps = pendingInRoom.map(x => ({ ref: x, snap: Object.assign({}, x) }));
+      const prevStuSnaps = targetIds.map(sid => {
+        const s = (STATE.students || []).find(st => st.StudentId === sid);
+        return s ? { ref: s, snap: Object.assign({}, s) } : null;
+      }).filter(Boolean);
+      const nowStr = new Date().toLocaleString('vi-VN');
+      applyApprovedResidenceItemsToRam(pendingInRoom.map(x => ({
+        StudentId: x.StudentId,
+        ApprovalStatus: 'DA_DUYET',
+        ApprovedAt: nowStr,
+        DataSvTempStatus: (x.HasTempRes === 'DA_CO' && x.ExpiryState !== 'HET_HAN') ? 'Đăng ký tạm trú thành công trước đó' : '',
+        DataSvTempExpiry: x.HasTempRes === 'DA_CO' ? (x.DetectedExpiry || '') : ''
+      })), nowStr);
+      renderAdminResidenceStats();
+      renderAdminResidenceTable();
+
+      enqueueBgTask({
+        label: `Duyệt Phòng TT ${normCode} (${pendingInRoom.length} SV)`,
+        optimisticToast: `Đã phê duyệt Phòng tạm trú ${normCode} — đang đồng bộ ngầm.`,
+        fn: () => runGAS('apiAdminApproveResidenceReports', STATE.token, { studentIds: targetIds }),
+        onSuccess: (res) => {
+          if (res && typeof res.remainingQuota === 'number') {
+            STATE.remainingMailQuota = res.remainingQuota;
+            updateAdminResidenceHeaderBadges();
+          }
+        },
+        onError: () => {
+          prevItSnaps.forEach(p => Object.assign(p.ref, p.snap));
+          prevStuSnaps.forEach(p => Object.assign(p.ref, p.snap));
+          renderAdminResidenceStats();
+          renderAdminResidenceTable();
         }
-        renderAdminResidenceStats();
-        renderAdminResidenceTable();
-        toast(res.message || `Đã phê duyệt xong Phòng tạm trú ${normCode}!`);
-      } catch (err) {
-        toast(err.message, 'error');
-      } finally {
-        hideLoading();
-      }
+      });
     }
 
     function exportTempRoomGroupedExcel() {
