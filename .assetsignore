@@ -1,7 +1,0 @@
-worker.js
-wrangler.jsonc
-.assetsignore
-.nojekyll
-README.md
-google-apps-script
-functions
