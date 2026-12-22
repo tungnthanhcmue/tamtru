@@ -1028,75 +1028,34 @@
     const BG_TASK_QUEUE = {
       items: [],
       running: false,
-      activeLabel: '',
-      hideTimer: null
+      activeLabel: ''
     };
-
-    function getBgSyncBadgeEl() {
-      let el = document.getElementById('bgSyncStatusPill');
-      if (!el) {
-        el = document.createElement('div');
-        el.id = 'bgSyncStatusPill';
-        el.className = 'hidden fixed bottom-4 left-4 z-[95] pointer-events-none flex items-center gap-2.5 px-4 py-2.5 rounded-2xl shadow-xl border text-xs font-bold transition-all';
-        document.body.appendChild(el);
-      }
-      return el;
-    }
-
-    function updateBgSyncBadge(state = 'syncing', customText = '') {
-      const el = getBgSyncBadgeEl();
-      if (BG_TASK_QUEUE.hideTimer) {
-        clearTimeout(BG_TASK_QUEUE.hideTimer);
-        BG_TASK_QUEUE.hideTimer = null;
-      }
-      const pendingTotal = BG_TASK_QUEUE.items.length + (BG_TASK_QUEUE.running ? 1 : 0);
-      if (state === 'syncing' && pendingTotal > 0) {
-        el.className = 'fixed bottom-4 left-4 z-[95] pointer-events-none flex items-center gap-2.5 px-4 py-2.5 rounded-2xl shadow-xl border bg-slate-900/95 text-white border-slate-700 text-xs font-bold transition-all';
-        const label = customText || BG_TASK_QUEUE.activeLabel || 'Đang lưu dữ liệu';
-        el.innerHTML = `<span class="inline-block w-3.5 h-3.5 border-2 border-blue-400 border-t-transparent rounded-full animate-spin"></span><span>Đang lưu ngầm (${pendingTotal}): ${esc(label)}</span>`;
-      } else if (state === 'done') {
-        el.className = 'fixed bottom-4 left-4 z-[95] pointer-events-none flex items-center gap-2 px-4 py-2.5 rounded-2xl shadow-xl border bg-emerald-600 text-white border-emerald-500 text-xs font-bold transition-all';
-        el.innerHTML = `<span>✓</span><span>${esc(customText || 'Đã đồng bộ xong toàn bộ tác vụ ngầm')}</span>`;
-        BG_TASK_QUEUE.hideTimer = setTimeout(() => { el.classList.add('hidden'); }, 2200);
-      } else if (state === 'error') {
-        el.className = 'fixed bottom-4 left-4 z-[95] pointer-events-none flex items-center gap-2 px-4 py-2.5 rounded-2xl shadow-xl border bg-rose-600 text-white border-rose-500 text-xs font-bold transition-all';
-        el.innerHTML = `<span>!</span><span>${esc(customText || 'Có tác vụ lưu ngầm bị lỗi — đã hoàn tác')}</span>`;
-        BG_TASK_QUEUE.hideTimer = setTimeout(() => { el.classList.add('hidden'); }, 4000);
-      } else {
-        el.classList.add('hidden');
-      }
-    }
 
     async function drainBgTaskQueue_() {
       if (BG_TASK_QUEUE.running) return;
       BG_TASK_QUEUE.running = true;
-      let hadError = false;
       while (BG_TASK_QUEUE.items.length > 0) {
         const task = BG_TASK_QUEUE.items.shift();
-        BG_TASK_QUEUE.activeLabel = task.label || 'Đang lưu';
-        updateBgSyncBadge('syncing', BG_TASK_QUEUE.activeLabel);
+        BG_TASK_QUEUE.activeLabel = task.label || 'Tác vụ';
         try {
           const res = await task.fn();
           if (typeof task.onSuccess === 'function') {
             try { task.onSuccess(res); } catch (e) {}
           }
         } catch (err) {
-          hadError = true;
           if (typeof task.onError === 'function') {
             try { task.onError(err); } catch (e) {}
           }
-          toast(`Lỗi lưu ngầm (${task.label || 'Tác vụ'}): ${err && err.message ? err.message : err}`, 'error');
+          toast(`Lỗi (${task.label || 'Tác vụ'}): ${err && err.message ? err.message : err}`, 'error');
         }
       }
       BG_TASK_QUEUE.running = false;
       BG_TASK_QUEUE.activeLabel = '';
-      updateBgSyncBadge(hadError ? 'error' : 'done');
     }
 
     function enqueueBgTask({ label, fn, onSuccess, onError, optimisticToast }) {
       if (optimisticToast) toast(optimisticToast, 'success');
       BG_TASK_QUEUE.items.push({ label, fn, onSuccess, onError });
-      updateBgSyncBadge('syncing', BG_TASK_QUEUE.activeLabel || label);
       drainBgTaskQueue_();
     }
 
@@ -2513,7 +2472,7 @@
       renderBatchesList();
       enqueueBgTask({
         label: `Xóa ${ids.length} hồ sơ chưa ký`,
-        optimisticToast: `Đã xóa ${ids.length} hồ sơ chọn — đang đồng bộ ngầm.`,
+        optimisticToast: `Đã xóa ${ids.length} hồ sơ đã chọn.`,
         fn: () => runGAS('apiBatchDeleteRegistrations', STATE.token, ids),
         onSuccess: () => { loadStudents(true); },
         onError: () => {
@@ -2921,7 +2880,7 @@
       applyLocalRegistrationsFilterAndRender();
       enqueueBgTask({
         label: `Duyệt hồ sơ ${hit ? hit.FullName : regId}`,
-        optimisticToast: decision === 'DU_HO_SO' ? 'Đã tích duyệt ĐỦ HỒ SƠ — đang lưu ngầm.' : 'Đã cập nhật trạng thái — đang lưu ngầm.',
+        optimisticToast: decision === 'DU_HO_SO' ? 'Đã tích duyệt ĐỦ HỒ SƠ.' : 'Đã cập nhật trạng thái hồ sơ.',
         fn: () => runGAS('apiVerifyRegistration', STATE.token, { regId, decision, staffNote: '' }),
         onError: () => {
           if (hit && prevStatus !== null) hit.Status = prevStatus;
@@ -2951,7 +2910,7 @@
       applyLocalRegistrationsFilterAndRender();
       enqueueBgTask({
         label: `Trả hồ sơ ${hit ? hit.FullName : regId}`,
-        optimisticToast: 'Đã trả hồ sơ yêu cầu làm lại — đang lưu & gửi email ngầm.',
+        optimisticToast: 'Đã trả hồ sơ kèm ghi chú yêu cầu sinh viên làm lại.',
         fn: () => runGAS('apiVerifyRegistration', STATE.token, { regId, decision: 'YEU_CAU_BO_SUNG', staffNote }),
         onError: () => {
           if (hit && prevStatus !== null) { hit.Status = prevStatus; hit.StaffNote = prevNote; }
@@ -2967,7 +2926,7 @@
       if (note === null) return;
       enqueueBgTask({
         label: `Gửi nhắc ký ${email}`,
-        optimisticToast: `Đã xếp hàng gửi email nhắc ký tới ${email} (chạy ngầm).`,
+        optimisticToast: `Đã gửi email nhắc ký tới ${email}.`,
         fn: () => runGAS('apiSendReminderEmails', STATE.token, [regId], note),
         onSuccess: (res) => { if (res && res.message) toast(res.message); }
       });
@@ -2980,7 +2939,7 @@
       if (note === null) return;
       enqueueBgTask({
         label: `Nhắc ký ${ids.length} hồ sơ`,
-        optimisticToast: `Đang gửi email nhắc ký ngầm cho ${ids.length} hồ sơ...`,
+        optimisticToast: `Đã gửi yêu cầu nhắc ký cho ${ids.length} hồ sơ.`,
         fn: () => runGAS('apiSendReminderEmails', STATE.token, ids, note),
         onSuccess: (res) => { if (res && res.message) toast(res.message); }
       });
@@ -2991,7 +2950,7 @@
       if (note === null) return;
       enqueueBgTask({
         label: `Nhắc ký đợt ${batchName}`,
-        optimisticToast: `Đang gửi email nhắc ký ngầm cho cả đợt "${batchName}"...`,
+        optimisticToast: `Đã gửi yêu cầu nhắc ký cho đợt "${batchName}".`,
         fn: () => runGAS('apiSendBatchReminderEmails', STATE.token, batchId, note),
         onSuccess: (res) => { if (res && res.message) toast(res.message); }
       });
@@ -3007,7 +2966,7 @@
       renderBatchesList();
       enqueueBgTask({
         label: `Xóa hồ sơ ${fullName}`,
-        optimisticToast: `Đã xóa hồ sơ ${fullName} — đang lưu ngầm.`,
+        optimisticToast: `Đã xóa hồ sơ của sinh viên ${fullName}.`,
         fn: () => runGAS('apiDeleteRegistration', STATE.token, regId),
         onError: () => {
           STATE.allRegistrations = prevRegs;
@@ -3035,7 +2994,7 @@
       applyLocalRegistrationsFilterAndRender();
       enqueueBgTask({
         label: `Duyệt hàng loạt ${ids.length} hồ sơ`,
-        optimisticToast: `Đã tích ĐỦ HỒ SƠ cho ${ids.length} hồ sơ — đang lưu & gửi email ngầm.`,
+        optimisticToast: `Đã tích ĐỦ HỒ SƠ cho ${ids.length} hồ sơ.`,
         fn: () => runGAS('apiBatchVerifyRegistrations', STATE.token, ids, decision, ''),
         onError: () => {
           (STATE.allRegistrations || []).forEach(r => {
@@ -3520,7 +3479,7 @@
 
       enqueueBgTask({
         label: `Tạo đợt hồ sơ ${batchName || mode}`,
-        optimisticToast: 'Đã tiếp nhận tạo đợt hồ sơ — hệ thống đang tạo & gửi email ngầm, bạn có thể làm việc khác.',
+        optimisticToast: 'Đã tạo đợt hồ sơ thành công.',
         fn: () => runGAS('apiCreateBatch', STATE.token, payloadCopy),
         onSuccess: (res) => {
           if (res && res.message) toast(res.message);
@@ -3827,7 +3786,7 @@
       }
       enqueueBgTask({
         label: `Lưu phòng ${payload.RoomName}`,
-        optimisticToast: `Đã lưu phòng ${payload.RoomName} — đang đồng bộ ngầm.`,
+        optimisticToast: `Đã lưu thông tin phòng ${payload.RoomName}.`,
         fn: () => runGAS('apiSaveRoom', STATE.token, payload),
         onSuccess: () => { loadRooms(true); loadStudents(true); },
         onError: () => {
@@ -4009,7 +3968,7 @@
       renderStudentsTable();
       enqueueBgTask({
         label: `Cập nhật trạng thái ${ids.length} SV`,
-        optimisticToast: `Đã cập nhật trạng thái tạm trú cho ${ids.length} SV — đang lưu ngầm.`,
+        optimisticToast: `Đã cập nhật trạng thái tạm trú cho ${ids.length} sinh viên.`,
         fn: () => runGAS('apiBatchUpdateStudentTempResStatus', STATE.token, ids, st),
         onError: () => {
           (STATE.students || []).forEach(s => { if (prevStuMap[s.StudentId] !== undefined) s.TempResStatus = prevStuMap[s.StudentId]; });
@@ -4091,7 +4050,7 @@
 
       enqueueBgTask({
         label: `Lưu SV ${payload.FullName || payload.Mssv}`,
-        optimisticToast: `Đã lưu thông tin ${payload.FullName || 'sinh viên'} — đang đồng bộ ngầm.`,
+        optimisticToast: `Đã lưu thông tin ${payload.FullName || 'sinh viên'}.`,
         fn: () => runGAS('apiSaveStudent', STATE.token, payload),
         onSuccess: () => {
           if (!payload.StudentId) {
@@ -4286,7 +4245,7 @@
       closeModal('userModal');
       enqueueBgTask({
         label: `Lưu tài khoản ${username}`,
-        optimisticToast: `Đã lưu tài khoản ${username} — đang đồng bộ ngầm.`,
+        optimisticToast: `Đã lưu tài khoản ${username}.`,
         fn: () => runGAS('apiSaveUser', STATE.token, {
           Username: username, FullName: fullName, Email: email, Role: role, Password: password
         }),
@@ -4296,7 +4255,7 @@
     async function toggleUserStatus(username) {
       enqueueBgTask({
         label: `Cập nhật trạng thái ${username}`,
-        optimisticToast: `Đã cập nhật tài khoản ${username} — đang lưu ngầm.`,
+        optimisticToast: `Đã cập nhật tài khoản ${username}.`,
         fn: () => runGAS('apiToggleUserStatus', STATE.token, username),
         onSuccess: () => { loadUsers(true); }
       });
@@ -4406,7 +4365,7 @@
         applyBrandingFromConfig(STATE.config);
         enqueueBgTask({
           label: 'Lưu cài đặt hệ thống',
-          optimisticToast: 'Đã áp dụng cài đặt — đang lưu ngầm lên máy chủ.',
+          optimisticToast: 'Đã lưu cài đặt hệ thống.',
           fn: () => runGAS('apiSaveConfig', STATE.token, payload),
           onSuccess: (res) => {
             if (res && res.config) {
@@ -4788,11 +4747,11 @@
     }
 
     async function sendAgreementEmailsUI(id) {
-      try {
-        showLoading('Đang gửi email mời ký Bản thỏa thuận...');
-        const res = await runGAS('apiSendAgreementEmails', STATE.token, id);
-        toast(res.message);
-      } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+      enqueueBgTask({
+        label: 'Gửi email mời ký Bản thỏa thuận',
+        optimisticToast: 'Đã gửi email mời ký Bản thỏa thuận cho các thành viên.',
+        fn: () => runGAS('apiSendAgreementEmails', STATE.token, id)
+      });
     }
 
     async function regenerateHeadChangeUI(id) {
@@ -4808,13 +4767,15 @@
       const label = newStatus === 'DA_GUI_DVC' ? 'Đã gửi hồ sơ dịch vụ công' : 'Thay đổi chủ hộ thành công';
       const ok = await uiConfirm('Xác nhận chuyển hồ sơ phòng ' + roomName + ' sang trạng thái "' + label + '"? Hệ thống sẽ gửi email thông báo cho chủ hộ cũ và chủ hộ mới.', 'Cập nhật trạng thái Thay chủ hộ', 'Xác nhận');
       if (!ok) return;
-      try {
-        showLoading('Đang cập nhật trạng thái & gửi email...');
-        const res = await runGAS('apiUpdateHeadChangeStatus', STATE.token, id, newStatus);
-        toast(res.message);
-        loadHeadChanges();
-        if (newStatus === 'THAY_DOI_THANH_CONG') loadRooms();
-      } catch (err) { toast(err.message, 'error'); } finally { hideLoading(); }
+      enqueueBgTask({
+        label: `Cập nhật thay chủ hộ phòng ${roomName}`,
+        optimisticToast: `Đã chuyển phòng ${roomName} sang "${label}" và gửi email thông báo.`,
+        fn: () => runGAS('apiUpdateHeadChangeStatus', STATE.token, id, newStatus),
+        onSuccess: () => {
+          loadHeadChanges();
+          if (newStatus === 'THAY_DOI_THANH_CONG') loadRooms(true);
+        }
+      });
     }
 
     async function deleteHeadChangeUI(id) {
@@ -7359,7 +7320,7 @@
 
       enqueueBgTask({
         label: `Lưu tạm trú ${it ? it.FullName : studentId}`,
-        optimisticToast: `Đã lưu cập nhật${syncToStudent ? ' & phê duyệt' : ''} — đang đồng bộ ngầm.`,
+        optimisticToast: `Đã lưu cập nhật${syncToStudent ? ' & phê duyệt hồ sơ' : ''}.`,
         fn: () => runGAS('apiAdminUpdateResidenceReport', STATE.token, {
           studentId, currentRoom, hasTempRes, detectedRoom, detectedExpiry, permanentAddress, syncToStudent
         }),
@@ -7417,7 +7378,7 @@
 
       enqueueBgTask({
         label: `Duyệt tạm trú ${it.FullName}`,
-        optimisticToast: `Đã duyệt ${it.FullName} — đang đồng bộ ngầm sang Data Sinh viên.`,
+        optimisticToast: `Đã duyệt & cập nhật Data Sinh viên cho ${it.FullName}.`,
         fn: () => runGAS('apiAdminApproveResidenceReports', STATE.token, { studentIds: [studentId] }),
         onError: () => {
           Object.assign(it, prevItSnap);
@@ -7484,7 +7445,7 @@ Sau khi duyệt, hệ thống sẽ đồng bộ kết quả sang bảng Data Sin
 
       enqueueBgTask({
         label: `Duyệt hàng loạt ${targetItems.length} hồ sơ`,
-        optimisticToast: `Đã duyệt ${targetItems.length} hồ sơ — đang đồng bộ ngầm sang Data Sinh viên.`,
+        optimisticToast: `Đã duyệt & đồng bộ ${targetItems.length} hồ sơ sang Data Sinh viên.`,
         fn: () => runGAS('apiAdminApproveResidenceReports', STATE.token, { studentIds: targetIds }),
         onSuccess: (res) => {
           if (res && typeof res.remainingQuota === 'number') {
@@ -7593,75 +7554,83 @@ Sau khi duyệt, hệ thống sẽ đồng bộ kết quả sang bảng Data Sin
 
       const reason = document.getElementById('resResetReasonInput').value.trim();
       const sendEmail = document.getElementById('resResetSendMailChk').checked;
-      try {
-        showLoading(
-          targetIds.length > 1
-            ? `Hệ thống đang gỡ làm lại hàng loạt ${targetIds.length} hồ sơ${sendEmail ? ' & gửi mail đề nghị cập nhật lại' : ''}...`
-            : `Hệ thống đang gỡ hồ sơ${sendEmail ? ' & gửi mail đề nghị cập nhật lại' : ''}...`
-        );
-        const res = await runGAS('apiAdminResetResidenceReport', STATE.token, {
+      const resetSet = new Set(targetIds);
+      const prevItSnaps = [];
+      const prevStuSnaps = [];
+      const prevQuota = STATE.remainingMailQuota;
+      const nowTxt = new Date().toLocaleString('vi-VN');
+      let estMailSent = 0;
+
+      (STATE.adminResidenceItems || []).forEach(it => {
+        if (!resetSet.has(it.StudentId)) return;
+        prevItSnaps.push({ ref: it, snap: Object.assign({}, it) });
+        it.IsUpdated = false;
+        it.HasTempRes = '';
+        it.DetectedRoom = '';
+        it.DetectedExpiry = '';
+        it.PermanentAddress = '';
+        it.ExpiryState = '';
+        it.RoomMismatch = false;
+        it.HasImage = false;
+        it.AiRawText = '';
+        it.UpdatedAt = '';
+        it.ApprovalStatus = '';
+        it.ApprovedAt = '';
+        if (sendEmail && it.Email && it.Email.includes('@')) {
+          it.RemindCount = Number(it.RemindCount || 0) + 1;
+          it.LastRemindAt = nowTxt;
+          estMailSent++;
+        }
+        if (it.DataSvTempStatus === 'Đăng ký tạm trú thành công trước đó' || it.DataSvTempStatus === 'Đăng ký tạm trú thành công') {
+          it.DataSvTempStatus = '';
+          it.DataSvTempExpiry = '';
+        }
+      });
+
+      (STATE.students || []).forEach(stu => {
+        if (!resetSet.has(stu.StudentId)) return;
+        prevStuSnaps.push({ ref: stu, snap: Object.assign({}, stu) });
+        if (stu.TempResStatus === 'Đăng ký tạm trú thành công trước đó' || stu.TempResStatus === 'Đăng ký tạm trú thành công') {
+          stu.TempResStatus = '';
+          stu.TempResExpiry = '';
+        }
+      });
+
+      if (typeof STATE.remainingMailQuota === 'number' && estMailSent > 0) {
+        STATE.remainingMailQuota = Math.max(0, STATE.remainingMailQuota - estMailSent);
+      }
+
+      STATE.pendingResetStudentIds = [];
+      closeModal('resResetModal');
+      updateAdminResidenceHeaderBadges();
+      renderAdminResidenceStats();
+      renderAdminResidenceTable();
+
+      enqueueBgTask({
+        label: `Gỡ làm lại ${targetIds.length} hồ sơ`,
+        optimisticToast: targetIds.length > 1
+          ? `Đã gỡ ${targetIds.length} hồ sơ${sendEmail ? ' & gửi mail đề nghị cập nhật lại' : ''}.`
+          : `Đã gỡ hồ sơ${sendEmail ? ' & gửi mail đề nghị cập nhật lại' : ''}.`,
+        fn: () => runGAS('apiAdminResetResidenceReport', STATE.token, {
           studentIds: targetIds,
           reason,
           sendEmail
-        });
-
-        const resetSet = new Set(Array.isArray(res.resetStudentIds) ? res.resetStudentIds : targetIds);
-        const mailedSet = new Set(
-          Array.isArray(res.mailSentStudentIds)
-            ? res.mailSentStudentIds
-            : (sendEmail && res.mailSent > 0 ? targetIds : [])
-        );
-        const nowTxt = res.lastRemindAt || new Date().toLocaleString('vi-VN');
-
-        (STATE.adminResidenceItems || []).forEach(it => {
-          if (!resetSet.has(it.StudentId)) return;
-          it.IsUpdated = false;
-          it.HasTempRes = '';
-          it.DetectedRoom = '';
-          it.DetectedExpiry = '';
-          it.PermanentAddress = '';
-          it.ExpiryState = '';
-          it.RoomMismatch = false;
-          it.HasImage = false;
-          it.AiRawText = '';
-          it.UpdatedAt = '';
-          it.ApprovalStatus = '';
-          it.ApprovedAt = '';
-          if (mailedSet.has(it.StudentId) && it.Email && it.Email.includes('@')) {
-            it.RemindCount = Number(it.RemindCount || 0) + 1;
-            it.LastRemindAt = nowTxt;
+        }),
+        onSuccess: (res) => {
+          if (res && typeof res.remainingQuota === 'number') {
+            STATE.remainingMailQuota = res.remainingQuota;
+            updateAdminResidenceHeaderBadges();
           }
-          if (it.DataSvTempStatus === 'Đăng ký tạm trú thành công trước đó' || it.DataSvTempStatus === 'Đăng ký tạm trú thành công') {
-            it.DataSvTempStatus = '';
-            it.DataSvTempExpiry = '';
-          }
-        });
-
-        (STATE.students || []).forEach(stu => {
-          if (!resetSet.has(stu.StudentId)) return;
-          if (stu.TempResStatus === 'Đăng ký tạm trú thành công trước đó' || stu.TempResStatus === 'Đăng ký tạm trú thành công') {
-            stu.TempResStatus = '';
-            stu.TempResExpiry = '';
-          }
-        });
-
-        if (typeof res.remainingQuota === 'number') {
-          STATE.remainingMailQuota = res.remainingQuota;
-        } else if (typeof STATE.remainingMailQuota === 'number' && res.mailSent > 0) {
-          STATE.remainingMailQuota = Math.max(0, STATE.remainingMailQuota - Number(res.mailSent));
+        },
+        onError: () => {
+          prevItSnaps.forEach(p => Object.assign(p.ref, p.snap));
+          prevStuSnaps.forEach(p => Object.assign(p.ref, p.snap));
+          STATE.remainingMailQuota = prevQuota;
+          updateAdminResidenceHeaderBadges();
+          renderAdminResidenceStats();
+          renderAdminResidenceTable();
         }
-
-        STATE.pendingResetStudentIds = [];
-        closeModal('resResetModal');
-        updateAdminResidenceHeaderBadges();
-        renderAdminResidenceStats();
-        renderAdminResidenceTable();
-        toast(res.message);
-      } catch (err) {
-        toast(err.message, 'error');
-      } finally {
-        hideLoading();
-      }
+      });
     }
 
     // ----------------- GỬI EMAIL THEO CÁ NHÂN / TÍCH CHỌN / DANH SÁCH LỌC THEO DÃY -----------------
@@ -7680,24 +7649,31 @@ Sau khi duyệt, hệ thống sẽ đồng bộ kết quả sang bảng Data Sin
         'Lời nhắn tùy chọn...'
       );
       if (note === null) return;
-      try {
-        showLoading(`Đang gửi email ${label.toLowerCase()} tới ${it.Email}...`);
-        const res = await runGAS('apiSendResidenceUpdateEmails', STATE.token, {
+      const prevCount = it.RemindCount;
+      const prevAt = it.LastRemindAt;
+      const prevQuota = STATE.remainingMailQuota;
+      it.RemindCount = Number(it.RemindCount || 0) + 1;
+      it.LastRemindAt = new Date().toLocaleString('vi-VN');
+      if (typeof STATE.remainingMailQuota === 'number' && STATE.remainingMailQuota > 0) STATE.remainingMailQuota--;
+      updateAdminResidenceHeaderBadges();
+      renderAdminResidenceTable();
+
+      enqueueBgTask({
+        label: `Gửi email tới ${it.Email}`,
+        optimisticToast: `Đã gửi email ${label.toLowerCase()} tới ${it.Email}.`,
+        fn: () => runGAS('apiSendResidenceUpdateEmails', STATE.token, {
           studentIds: [studentId],
           mode,
           customNote: note
-        });
-        it.RemindCount = Number(it.RemindCount || 0) + 1;
-        it.LastRemindAt = new Date().toLocaleString('vi-VN');
-        if (typeof STATE.remainingMailQuota === 'number' && STATE.remainingMailQuota > 0) STATE.remainingMailQuota--;
-        updateAdminResidenceHeaderBadges();
-        renderAdminResidenceTable();
-        toast(res.message);
-      } catch (err) {
-        toast(err.message, 'error');
-      } finally {
-        hideLoading();
-      }
+        }),
+        onError: () => {
+          it.RemindCount = prevCount;
+          it.LastRemindAt = prevAt;
+          STATE.remainingMailQuota = prevQuota;
+          updateAdminResidenceHeaderBadges();
+          renderAdminResidenceTable();
+        }
+      });
     }
 
     async function sendResidenceEmailsByFilterUI(mode) {
@@ -7738,33 +7714,46 @@ Sau khi duyệt, hệ thống sẽ đồng bộ kết quả sang bảng Data Sin
       );
       if (note === null) return;
 
-      try {
-        showLoading(`Đang gửi email ${label.toLowerCase()} tới ${targetIds.length} sinh viên...`);
-        const res = await runGAS('apiSendResidenceUpdateEmails', STATE.token, {
+      const sentSet = new Set(targetIds);
+      const prevSnaps = [];
+      const prevQuota = STATE.remainingMailQuota;
+      const nowStr = new Date().toLocaleString('vi-VN');
+      let estSent = 0;
+      (STATE.adminResidenceItems || []).forEach(it => {
+        if (sentSet.has(it.StudentId) && it.Email && it.Email.includes('@')) {
+          prevSnaps.push({ ref: it, count: it.RemindCount, at: it.LastRemindAt });
+          it.RemindCount = Number(it.RemindCount || 0) + 1;
+          it.LastRemindAt = nowStr;
+          estSent++;
+        }
+      });
+      if (typeof STATE.remainingMailQuota === 'number') {
+        STATE.remainingMailQuota = Math.max(0, STATE.remainingMailQuota - estSent);
+      }
+      updateAdminResidenceHeaderBadges();
+      renderAdminResidenceTable();
+
+      enqueueBgTask({
+        label: `Gửi email tới ${targetIds.length} sinh viên`,
+        optimisticToast: `Đã gửi email ${label.toLowerCase()} tới ${targetIds.length} sinh viên.`,
+        fn: () => runGAS('apiSendResidenceUpdateEmails', STATE.token, {
           studentIds: targetIds,
           mode,
           customNote: note
-        });
-        const sentSet = new Set(targetIds);
-        const nowStr = new Date().toLocaleString('vi-VN');
-        (STATE.adminResidenceItems || []).forEach(it => {
-          if (sentSet.has(it.StudentId) && it.Email && it.Email.includes('@')) {
-            it.RemindCount = Number(it.RemindCount || 0) + 1;
-            it.LastRemindAt = nowStr;
+        }),
+        onSuccess: (res) => {
+          if (res && typeof res.remainingQuota === 'number') {
+            STATE.remainingMailQuota = res.remainingQuota;
+            updateAdminResidenceHeaderBadges();
           }
-        });
-        const actualSent = Number(res.sentCount || res.sent || targetIds.length);
-        if (typeof STATE.remainingMailQuota === 'number') {
-          STATE.remainingMailQuota = Math.max(0, STATE.remainingMailQuota - actualSent);
+        },
+        onError: () => {
+          prevSnaps.forEach(p => { p.ref.RemindCount = p.count; p.ref.LastRemindAt = p.at; });
+          STATE.remainingMailQuota = prevQuota;
+          updateAdminResidenceHeaderBadges();
+          renderAdminResidenceTable();
         }
-        updateAdminResidenceHeaderBadges();
-        renderAdminResidenceTable();
-        toast(res.message);
-      } catch (err) {
-        toast(err.message, 'error');
-      } finally {
-        hideLoading();
-      }
+      });
     }
 
     async function sendResidenceEmailsBulkUI(mode) {
@@ -8145,7 +8134,7 @@ Hệ thống sẽ đồng bộ kết quả sang bảng Data Sinh viên (không g
 
       enqueueBgTask({
         label: `Duyệt Phòng TT ${normCode} (${pendingInRoom.length} SV)`,
-        optimisticToast: `Đã phê duyệt Phòng tạm trú ${normCode} — đang đồng bộ ngầm.`,
+        optimisticToast: `Đã phê duyệt Phòng tạm trú ${normCode}.`,
         fn: () => runGAS('apiAdminApproveResidenceReports', STATE.token, { studentIds: targetIds }),
         onSuccess: (res) => {
           if (res && typeof res.remainingQuota === 'number') {
